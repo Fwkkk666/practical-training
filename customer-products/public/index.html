@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>组合产品专区 · 澄明投顾</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><div class="bar">
+    <a class="brand" href="/">
+      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#285bef"/>
+        <path d="M6 23 16 9h6L12 23z" fill="#a6d8ff"/><path d="m13 27 13-18h5L18 27z" fill="#fff"/>
+      </svg>澄明投顾
+    </a>
+    <span class="channel">组合产品专区</span>
+    <span class="account"><span class="dot"></span>实训模拟<span class="avatar">客</span>演示客户</span>
+  </div></header>
+  <main>
+    <aside class="panel">
+      <div class="filter">
+        <h2>产品列表 <small id="count"></small></h2>
+        <div class="inputs">
+          <label>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input type="search" id="search" aria-label="搜索产品名称或代码" placeholder="名称或代码" maxlength="40">
+          </label>
+          <select id="risk" aria-label="风险等级">
+            <option value="">全部风险</option>
+            <option value="R1">R1 低</option><option value="R2">R2 中低</option>
+            <option value="R3">R3 中</option><option value="R4">R4 中高</option><option value="R5">R5 高</option>
+          </select>
+        </div>
+      </div>
+      <div id="list" aria-live="polite"></div>
+      <nav aria-label="产品翻页"><button id="prev" aria-label="上一页">‹</button><span id="page"></span><button id="next" aria-label="下一页">›</button></nav>
+    </aside>
+    <section id="detail" aria-label="产品详情" aria-live="polite"></section>
+  </main>
+  <dialog id="handoff">
+    <h2>模拟签约入口</h2>
+    <p id="payload"></p>
+    <p>适当性检查与签约模块尚未接入，未提交任何申请。</p>
+    <form method="dialog"><button class="primary">返回详情</button></form>
+  </dialog>
+</body>
+</html>
