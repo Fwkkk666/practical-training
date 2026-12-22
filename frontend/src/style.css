@@ -1,0 +1,37 @@
+:root {
+  font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: #172c30;
+  background: #f6faf9;
+  font-variant-numeric: tabular-nums;
+  --ink: #172c30;
+  --muted: #456067;
+  --pine: #12564e;
+  --paper: #fff;
+  --line: #d6e4e0;
+  --el-color-primary: #12564e;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+h1 { line-height: 1.16; letter-spacing: -.03em; margin: 0 0 1rem; }
+p { line-height: 1.65; color: var(--muted); }
+a { color: var(--pine); }
+:focus-visible { outline: 3px solid #348e7c; outline-offset: 3px; }
+.entry { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr); }
+.entry-art {
+  color: #eff9ee; background: var(--pine);
+  display: grid; align-content: space-between; gap: 2rem;
+  padding: clamp(2rem, 5vw, 5rem);
+}
+.brand { font-size: 1.05rem; font-weight: 700; letter-spacing: .08em; }
+.entry-art p { color: #d5e9df; margin: 0; font-size: .875rem; }
+.allocation-bands { display: block; width: 100%; max-width: 42rem; margin: auto; pointer-events: none; }
+.entry-content { display: grid; place-items: center; padding: clamp(1.5rem, 6vw, 5rem); background: var(--paper); }
+.entry-panel { width: min(100%, 24rem); }
+.entry-panel h1 { font-size: clamp(2rem, 3.5vw, 3.125rem); }
+.status-panel, .module { padding: clamp(1.5rem, 5vw, 4rem); }
+@media (max-width: 800px) {
+  .entry { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .entry-art { padding: 1.25rem 1.5rem; }
+  .entry-art .allocation-bands, .entry-art p { display: none; }
+  .entry-content { align-items: start; padding-top: clamp(2rem, 10vh, 6rem); }
+}
