@@ -35,16 +35,16 @@
 | POST `/api/auth/logout` | `null`。 |
 | GET `/api/reviews/access` | 仅审核员可访问，`{"stages":["initial"]}` 或 `{"stages":["final"]}`。此路径保留给权限探测。 |
 
-阶段 A 提供健康接口和匿名拦截。认证端点和审核探测按上表在阶段 B 接入。写请求携带 CSRF 令牌，登录和退出后获取新令牌。
+写请求使用 `GET /api/auth/csrf` 返回的请求头和值。登录和退出都会更新会话状态，继续写入前获取新令牌。会话标识由 HttpOnly Session Cookie 管理，CSRF 令牌仅在请求所需的内存中使用。
 
 ## 新增功能
 
-在前端 `features/modules.ts` 的对应模块元数据中维护入口名称、路径和权限，路由及导航从同一配置生成。将占位组件替换为模块页面时，保留权限元数据。页面内按钮使用 `session.hasPermission(Permissions)`，其中参数为 `features/session/model.ts` 中的权限值。请求使用统一的 `api`。前端测试可在测试代码传入虚拟 `CurrentUser`。
+在前端 `features/modules.ts` 的对应模块元数据中维护入口名称、路径和权限，路由及导航从同一配置生成。将占位组件替换为模块页面时，保留权限元数据。页面内按钮使用 `session.hasPermission(permissions.product)`，其中参数为 `features/session/model.ts` 中的权限值。读请求使用统一的 `api`，写请求复用 `features/session/api.ts` 的 `writeApi`，它在发起写请求前获取 CSRF 令牌。前端测试可在测试代码传入虚拟 `CurrentUser`。
 
-后端在对应业务包内建控制器和服务。阶段 B 在安全链上接入 API 前缀，并启用方法权限。新增细分操作时使用 `@PreAuthorize("hasAuthority('review:initial')")` 等约束，从控制器 `@AuthenticationPrincipal CurrentUser currentUser` 获取已认证主体，用 `currentUser.id()` 做业务范围校验。
+后端在对应业务包内建控制器和服务。安全链按 API 前缀检查入口权限，方法权限已启用。新增细分操作时使用 `@PreAuthorize("hasAuthority('review:initial')")` 等约束，从控制器 `@AuthenticationPrincipal CurrentUser currentUser` 获取已认证主体，用 `currentUser.id()` 做业务范围校验。
 
 ## 迁移与数据
 
-在 `backend/src/main/resources/db/migration` 新增 `VyyyyMMddHHmmss__description.sql`，时间戳使用 UTC。合并前核对编号唯一。已执行的迁移通过新文件修正。Hibernate 只校验表结构，Flyway 禁用 clean。角色词汇随迁移安装，用户仅由显式 demo 初始化或后续开户流程建立。公开 ID 为不含用户名的字符串，建档后保持稳定。
+在 `backend/src/main/resources/db/migration` 新增 `VyyyyMMddHHmmss__description.sql`，编号使用 UTC 格式。合并前核对新编号唯一且大于主线当前最大版本。首个版本为 `20261222090000`，新编号小于或等于此值时向后顺延。已执行的迁移通过新文件修正。Hibernate 只校验表结构，Flyway 禁用 clean。角色词汇随迁移安装，用户仅由显式 demo 初始化或后续开户流程建立。公开 ID 为不含用户名的字符串，建档后保持稳定。
 
 MySQL 用 utf8mb4，数据库会话和 JDBC 使用 UTC，接口时间使用带偏移的 ISO 8601，例如 `2026-12-22T09:00:00Z`。业务金额和比例通过 `BigDecimal`、`DECIMAL` 和 JSON 十进制字符串表达。实际精度归对应业务模块。

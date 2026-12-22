@@ -12,7 +12,7 @@ docker compose ps
 curl -i http://127.0.0.1:8080/api/health
 ```
 
-访问 http://127.0.0.1:8080。看到首页、三个服务健康以及上述接口返回 HTTP 200、`data.database` 为 `up` 时，启动成功。PowerShell 可用 `curl.exe`。
+访问 http://127.0.0.1:8080。看到登录页、三个服务健康以及上述接口返回 HTTP 200、`data.database` 为 `up` 时，启动成功。PowerShell 可用 `curl.exe`。
 
 默认绑定本机。复制 `.env.example` 到 `.env` 后可修改 `WEB_PORT`。数据库只接收容器网络内的请求。默认值和 demo 数据仅用于本机模拟。其他环境设置 `APP_PROFILE=local` 或环境自己的 profile，使用独立空库及环境注入的数据库凭据。HTTPS 环境设置 `SESSION_COOKIE_SECURE=true`。已有数据卷切换 profile 会保留原来数据。
 
@@ -58,13 +58,26 @@ npm ci
 npm run dev
 ```
 
-前端在 http://127.0.0.1:5173，后端默认 8081，`/api` 由 Vite 同源转发。后端热更新采用修改后重启进程。若 8081 冲突，在后端终端设置 `SERVER_PORT`，同时在前端终端将 `API_PROXY_TARGET` 改为对应的本机 URL。Vite 端口用 `npm run dev -- --port 5174` 覆盖。
+前端在 http://127.0.0.1:5173，后端默认在 http://127.0.0.1:8081，`/api` 由 Vite 同源转发。后端修改后重启进程。若 8081 冲突，在后端终端设置 `SERVER_PORT`，同时在前端终端将 `API_PROXY_TARGET` 改为对应的本机 URL。Vite 端口用 `npm run dev -- --port 5174` 覆盖。
 
 可以复用现有 MySQL 8.4 **实例**中的独立空库。为该新库单独授权，传入 `DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USER`、`DB_PASSWORD`。调整 `MYSQL_DEV_PORT` 后也需同步调整 `DB_PORT`。Compose 读取根目录的 `.env`，本机 Maven 和 Vite 读取各自进程环境。启动失败先检查 Docker 是否可用、端口、凭据和迁移日志。修改 `MYSQL_PASSWORD` 不会更改已有数据卷中的账号密码。
 
 开发结束后按 Ctrl+C 停止两个开发进程，并在根目录执行 `docker compose -f compose.yaml -f compose.dev.yaml down`。
 
-## 阶段 A 自测
+## 本机演示
+
+| 入口 | 账号 | 可用菜单 |
+| --- | --- | --- |
+| 投顾 | `advisor1`、`advisor2` | 产品草稿、基金配置 |
+| 审核员 | `ops1` | 产品审核，运营初审 |
+| 审核员 | `committee1` | 产品审核，投委会终审 |
+| 客户 | `customer1`、`customer2` | 产品专区、我的订购 |
+
+口令为 `PortfolioDemo26!`，仅在本机 demo 环境的初始账号上有效。首次启动创建各自的固定 ID，后续启动保留数据库里的显示名、口令摘要和启用状态。
+
+`GET /api/auth/me` 返回当前登录身份。登录为 `ops1` 后，同源访问 `GET /api/reviews/access`，应得到 `data.stages: ["initial"]`。终审账号得到 `["final"]`，投顾和客户收到 403，匿名收到 401。完整契约和模块接法见 [联调约定](docs/integration.md)。
+
+## 前端与后端自测
 
 ```powershell
 Set-Location frontend
@@ -76,6 +89,14 @@ npm test
 
 后端在 `backend` 下运行 `.\mvnw.cmd test`。使用独立的 `*_test` 空库运行数据库测试。测试应用会执行 Flyway 迁移，保留历史表供核查。
 
+使用测试专用 MySQL 实例，或在独立开发实例中新建测试库及只访问该库的用户。以下 SQL 由该实例的管理员执行一次。
+
+```sql
+CREATE DATABASE portfolio_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'portfolio_test'@'%' IDENTIFIED BY '<独立测试账号的密码>';
+GRANT ALL PRIVILEGES ON portfolio_test.* TO 'portfolio_test'@'%';
+```
+
 ```powershell
 $env:TEST_MYSQL_URL = 'jdbc:mysql://127.0.0.1:3307/portfolio_test?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true'
 $env:TEST_MYSQL_USER = 'portfolio_test'
@@ -84,3 +105,18 @@ $env:TEST_MYSQL_PASSWORD = '<独立测试账号的密码>'
 ```
 
 若未配置 `TEST_MYSQL_URL`，只运行无需数据库的用例。
+
+## 浏览器自测
+
+先按 Docker 或热更新方式启动 demo 环境。在 `frontend` 中安装并运行 Chromium 测试。
+
+```powershell
+npm ci
+npx playwright install chromium
+$env:PW_BASE_URL = 'http://127.0.0.1:8080'
+npm run test:e2e
+```
+
+热更新使用 `http://127.0.0.1:5173`。也可以先运行 `npm run build`，再在独立终端执行 `npm run preview`，用 `http://127.0.0.1:4173` 测试生产前端资源和真实后端。可选的 `PW_SCREENSHOT_DIR`、`PW_JSON_REPORT` 分别接收截图目录和 JSON 报告文件。将路径设在仓库外。
+
+验证真实超时时，在隔离的热更新后端进程启动前设置 `SESSION_TIMEOUT=1m`。在运行 Playwright 的终端设置 `$env:PW_SESSION_TIMEOUT_SECONDS = '60'` 后重跑。用例会空闲 62 秒再刷新。常规运行未设置此变量时跳过超时用例。

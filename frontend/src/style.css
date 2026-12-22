@@ -15,23 +15,111 @@ body { margin: 0; }
 h1 { line-height: 1.16; letter-spacing: -.03em; margin: 0 0 1rem; }
 p { line-height: 1.65; color: var(--muted); }
 a { color: var(--pine); }
+button, input { font: inherit; }
 :focus-visible { outline: 3px solid #348e7c; outline-offset: 3px; }
+
 .entry { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr); }
 .entry-art {
   color: #eff9ee; background: var(--pine);
   display: grid; align-content: space-between; gap: 2rem;
   padding: clamp(2rem, 5vw, 5rem);
 }
-.brand { font-size: 1.05rem; font-weight: 700; letter-spacing: .08em; }
+.brand { display: inline-flex; align-items: center; gap: .62rem; font-size: 1.05rem; font-weight: 700; letter-spacing: .06em; }
+.brand-mark {
+  flex: 0 0 1.5rem; height: 1.5rem;
+  background: linear-gradient(to top, currentColor 0 18%, transparent 18% 40%,
+    currentColor 40% 58%, transparent 58% 80%, currentColor 80%);
+  clip-path: polygon(0 26%, 100% 0, 100% 72%, 0 100%);
+}
 .entry-art p { color: #d5e9df; margin: 0; font-size: .875rem; }
 .allocation-bands { display: block; width: 100%; max-width: 42rem; margin: auto; pointer-events: none; }
+.band { animation: reveal-band .36s ease-out both; }
+.band.middle { animation-delay: .07s; }
+.band.top { animation-delay: .14s; }
+@keyframes reveal-band {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .entry-content { display: grid; place-items: center; padding: clamp(1.5rem, 6vw, 5rem); background: var(--paper); }
 .entry-panel { width: min(100%, 24rem); }
 .entry-panel h1 { font-size: clamp(2rem, 3.5vw, 3.125rem); }
-.status-panel, .module { padding: clamp(1.5rem, 5vw, 4rem); }
+.entry-subtitle { margin: -.35rem 0 2rem; }
+.login-form { display: grid; gap: .5rem; }
+.login-form label { color: var(--ink); font-weight: 650; font-size: .9rem; }
+.login-form input {
+  width: 100%; height: 3rem; padding: 0 .8rem; margin-bottom: .85rem;
+  border: 1px solid #a6bcb7; border-radius: .38rem; color: var(--ink); background: #fbfdfc;
+  transition: border-color .15s, background-color .15s;
+}
+.login-form input:focus { border-color: var(--pine); background: var(--paper); }
+.login-form input[aria-invalid="true"] { border-color: #ae3f33; }
+.login-button.el-button { min-height: 3rem; margin-top: .25rem; font-weight: 700; border-radius: .38rem; }
+.form-error, .logout-error { color: #99372e; font-size: .9rem; margin: 0; }
+.login-resume { font-size: .875rem; }
+
+.checking-cached-session .workspace-shell { visibility: hidden; }
+.workspace-shell { min-height: 100dvh; display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); }
+.workspace-side { padding: 1.9rem 1.1rem; background: #edf5f2; border-right: 1px solid var(--line); }
+.workspace-brand { text-decoration: none; padding: 0 .55rem; margin-bottom: 2rem; }
+.module-nav { display: grid; gap: .45rem; }
+.module-nav a {
+  display: flex; align-items: center; position: relative; isolation: isolate; min-height: 2.85rem;
+  padding: .65rem .95rem; text-decoration: none; border-radius: .35rem; color: var(--muted);
+}
+.module-nav a:hover { background: #dfede8; color: var(--pine); }
+.module-nav a[aria-current="page"] { font-weight: 700; color: var(--pine); }
+.nav-mark {
+  position: absolute; z-index: -1; inset: 0;
+  border-radius: inherit; border-left: 3px solid var(--pine); background: #d9ede6; pointer-events: none;
+}
+.workspace-header {
+  min-height: 5.1rem; display: flex; align-items: center; gap: 1.25rem;
+  padding: .7rem clamp(1rem, 4vw, 3.8rem); border-bottom: 1px solid var(--line); background: var(--paper);
+}
+.workspace-identity { display: grid; gap: .22rem; min-width: 0; margin-right: auto; }
+.identity-name, .identity-role { overflow-wrap: anywhere; }
+.identity-name { font-weight: 750; }
+.identity-role { color: var(--muted); font-size: .85rem; }
+.identity-handle { font-size: .8rem; }
+.quiet-button, .menu-button, .primary-button {
+  min-height: 2.75rem; padding: .55rem .85rem; border: 1px solid #acc3bd; border-radius: .4rem;
+  color: var(--pine); font-weight: 650; background: var(--paper); white-space: nowrap;
+  cursor: pointer; transition: background-color .15s, border-color .15s;
+}
+.quiet-button:hover, .menu-button:hover { background: #edf5f2; border-color: var(--pine); }
+.primary-button { background: var(--pine); color: var(--paper); border-color: var(--pine); }
+button:disabled { cursor: wait; }
+.menu-button { display: none; -webkit-tap-highlight-color: transparent; }
+.menu-button:active { background: #d9ede6; }
+.logout-error { margin: 1rem clamp(1rem, 4vw, 3.8rem); }
+.workspace-home, .status-panel, .module { padding: clamp(1.5rem, 5vw, 4rem); }
+.workspace-home h1, .module h1, .status-panel h1 { font-size: clamp(1.75rem, 3vw, 2.65rem); }
+.module-directory {
+  max-width: 48rem; margin: 2rem 0 0; padding: 0; list-style: none;
+  border-top: 1px solid var(--line);
+}
+.module-directory a {
+  display: flex; gap: 1rem; justify-content: space-between; align-items: center;
+  min-height: 5.4rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line);
+  text-decoration: none; background: var(--paper);
+}
+.module-directory a:hover { background: #edf5f2; }
+.module-directory strong, .module-directory small { display: block; }
+.module-directory small { color: var(--muted); line-height: 1.5; margin-top: .4rem; }
+.module-arrow { flex: 0 0 auto; font-size: 1.15rem; }
+
 @media (max-width: 800px) {
   .entry { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .entry-art { padding: 1.25rem 1.5rem; }
   .entry-art .allocation-bands, .entry-art p { display: none; }
   .entry-content { align-items: start; padding-top: clamp(2rem, 10vh, 6rem); }
+  .workspace-shell { grid-template-columns: minmax(0, 1fr); }
+  .workspace-side { display: none; }
+  .workspace-header { gap: .65rem; min-height: 4.75rem; }
+  .menu-button { display: inline-flex; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .band { animation: none; }
+  .login-form input, .login-button, .quiet-button, .menu-button, .primary-button,
+  .el-drawer, .el-overlay { transition: none !important; animation: none !important; }
 }

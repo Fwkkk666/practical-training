@@ -11,15 +11,18 @@
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "build": "npm run typecheck && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "element-plus": "2.14.10",
+    "motion-v": "2.15.0",
     "pinia": "3.0.4",
     "vue": "3.5.48",
     "vue-router": "4.6.5"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "@vitejs/plugin-vue": "6.1.2",
     "typescript": "5.9.3",

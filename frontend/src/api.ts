@@ -24,6 +24,9 @@ export async function api<T>(path: `/api/${string}`, init: RequestInit = {}): Pr
     ...init, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
   })
   const body: ApiReply<T> | null = await response.json().catch(() => null)
+  if (response.status === 401 && !path.startsWith('/api/auth/')) {
+    window.dispatchEvent(new Event('portfolio:unauthorized'))
+  }
   if (!response.ok || !body || body.code !== 'OK') {
     throw new ApiError(
       response.status, body?.code ?? 'INVALID_RESPONSE',
