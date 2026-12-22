@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ModuleIcon from '../features/ModuleIcon.vue'
 import { computed } from 'vue'
 import { LayoutGroup, motion, useReducedMotion } from 'motion-v'
 import { useRoute } from 'vue-router'
@@ -21,7 +22,7 @@ const links = computed(() => [{ name: 'home', path: '/', title: '工作台' }, .
           <motion.span v-else class="nav-mark" aria-hidden="true"
             layout-id="active-route" :initial="false" :transition="{ duration: .18, ease: 'easeOut' }" />
         </template>
-        {{ link.title }}
+        <ModuleIcon :name="link.name" /> {{ link.title }}
       </RouterLink>
     </LayoutGroup>
   </nav>

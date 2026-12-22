@@ -41,6 +41,14 @@ test('keyboard login, navigation, refresh, logout and session rotation', async (
     await evidence(page, `${info.project.name}-登录`)
   }
 
+  const passwordField = page.getByLabel('密码', { exact: true })
+  await expect(passwordField).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: '显示登录口令' }).click()
+  await expect(passwordField).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: '隐藏登录口令' }).press('Enter')
+  await expect(passwordField).toHaveAttribute('type', 'password')
+  if (mobile) await expect(page.locator('.fdr-shader__canvas')).not.toHaveAttribute('data-rendered')
+
   const band = page.locator('.band').first()
   expect(await band.evaluate(el => getComputedStyle(el).animationName))
     .toBe(reduced ? 'none' : 'reveal-band')

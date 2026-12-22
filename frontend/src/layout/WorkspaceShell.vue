@@ -48,6 +48,7 @@ async function signOut() {
       <header class="workspace-header">
         <button ref="drawerTrigger" type="button" class="menu-button" :aria-expanded="drawer"
           aria-haspopup="dialog" @click="drawer = true">导航</button>
+        <span class="portrait" aria-hidden="true">{{ user.displayName.slice(0, 1) }}</span>
         <div class="workspace-identity">
           <span class="identity-name">{{ user.displayName }}</span>
           <span class="identity-role">{{ labels }} <span class="identity-handle">· {{ user.username }}</span></span>
