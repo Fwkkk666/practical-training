@@ -21,6 +21,7 @@ services:
       SERVER_ADDRESS: 0.0.0.0
       SPRING_PROFILES_ACTIVE: ${APP_PROFILE:-demo}
       DB_HOST: db
+      DB_PORT: "3306"
       DB_NAME: ${MYSQL_DATABASE:-portfolio}
       DB_USER: ${MYSQL_USER:-portfolio}
       DB_PASSWORD: ${MYSQL_PASSWORD:-portfolio-local}
