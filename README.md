@@ -73,6 +73,8 @@ npm run dev
 | 审核员 | `committee1` | 产品审核，投委会终审 |
 | 客户 | `customer1`、`customer2` | 产品专区、我的订购 |
 
+登录客户账号后进入 [产品专区](docs/market.md)，可验证产品筛选、区间收益、本人报告权限及签约入口传参。
+
 口令为 `PortfolioDemo26!`，仅在本机 demo 环境的初始账号上有效。首次启动创建各自的固定 ID，后续启动保留数据库里的显示名、口令摘要和启用状态。
 
 `GET /api/auth/me` 返回当前登录身份。登录为 `ops1` 后，同源访问 `GET /api/reviews/access`，应得到 `data.stages: ["initial"]`。终审账号得到 `["final"]`，投顾和客户收到 403，匿名收到 401。完整契约和模块接法见 [联调约定](docs/integration.md)。

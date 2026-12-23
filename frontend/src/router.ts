@@ -21,7 +21,9 @@ export function createAppRouter(pinia: Pinia) {
       { path: '/', name: 'home', component: HomePage, meta: { protected: true } },
       { path: '/login', name: 'login', component: LoginPage },
       ...modules.map(item => ({
-        path: item.path, name: item.name, component: ModulePage, props: { item },
+        path: item.path, name: item.name,
+        component: item.name === 'market' ? () => import('./features/market/MarketPage.vue') : ModulePage,
+        props: item.name === 'market' ? false : { item },
         meta: { protected: true, grants: item.grants },
       })),
       { path: '/403', name: 'forbidden', component: StatusPage,
