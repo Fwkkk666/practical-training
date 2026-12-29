@@ -1,6 +1,9 @@
 package edu.neu.portfolio.orders;
 
+import edu.neu.portfolio.allocation.AllocationDtos.Holding;
+import edu.neu.portfolio.product.ProductCatalog.InvestmentHorizon;
 import edu.neu.portfolio.review.PublishedProducts;
+import java.util.EnumSet;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -49,7 +52,13 @@ class ReviewPublishedProductGateway implements PublishedProductGateway {
 
     private PublishedProduct map(PublishedProducts.Product product) {
         return new PublishedProduct(
-                product.productId(), product.code(), product.name(), product.version(), risk(product.riskLevel()));
+                product.productId(), product.code(), product.name(), product.version(),
+                risk(product.riskLevel()),
+                term(product.investmentHorizon()),
+                types(product.funds()),
+                restrictedFunds(product.funds()),
+                product.dualRecordingRequired(),
+                product.caRequired());
     }
 
     private int risk(String value) {
@@ -57,5 +66,50 @@ class ReviewPublishedProductGateway implements PublishedProductGateway {
             return value.charAt(1) - '0';
         }
         throw OrderRuleException.conflict("SUITABILITY_BLOCKED", "产品风险等级资料缺失或无效，暂不能签约");
+    }
+
+    private ProductTerm term(InvestmentHorizon horizon) {
+        if (horizon == null) {
+            return null;
+        }
+        return switch (horizon) {
+            case SHORT -> ProductTerm.SHORT;
+            case MEDIUM -> ProductTerm.MEDIUM;
+            case LONG -> ProductTerm.LONG;
+        };
+    }
+
+    private List<ProductType> types(List<Holding> funds) {
+        var result = EnumSet.noneOf(ProductType.class);
+        for (var fund : funds) {
+            result.add(type(fund.category()));
+        }
+        return List.copyOf(result);
+    }
+
+    private ProductType type(String category) {
+        if (category == null) {
+            return ProductType.OTHER;
+        }
+        if (category.contains("货币")) {
+            return ProductType.MONEY_MARKET;
+        }
+        if (category.contains("债券") || category.contains("固收")) {
+            return ProductType.FIXED_INCOME;
+        }
+        if (category.contains("权益") || category.contains("股票")) {
+            return ProductType.EQUITY;
+        }
+        if (category.contains("衍生") || category.contains("商品")) {
+            return ProductType.DERIVATIVE;
+        }
+        return ProductType.OTHER;
+    }
+
+    private List<RestrictedFund> restrictedFunds(List<Holding> funds) {
+        return funds.stream()
+                .filter(fund -> fund.lockDays() > 0 || !fund.openingArrangement().isBlank())
+                .map(fund -> new RestrictedFund(fund.code(), fund.name()))
+                .toList();
     }
 }

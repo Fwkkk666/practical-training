@@ -209,9 +209,11 @@ class MySqlOrdersTest {
 
     static class FakeProducts implements PublishedProductGateway {
         private static final PublishedProduct MATCHING =
-                new PublishedProduct("product-1", "P0001", "稳健债券组合", VERSION, 2);
+                new PublishedProduct("product-1", "P0001", "稳健债券组合", VERSION, 2,
+                        ProductTerm.MEDIUM, List.of(ProductType.FIXED_INCOME), List.of(), false, false);
         private static final PublishedProduct MISMATCH =
-                new PublishedProduct("product-2", "P0002", "进取权益组合", VERSION, 4);
+                new PublishedProduct("product-2", "P0002", "进取权益组合", VERSION, 4,
+                        ProductTerm.LONG, List.of(ProductType.EQUITY), List.of(), false, false);
 
         @Override
         public List<PublishedProduct> listCurrent() {

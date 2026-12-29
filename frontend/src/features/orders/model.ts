@@ -22,6 +22,9 @@ export interface SuitabilityCheck {
   otcEnabled: boolean
   riskProfileValid: boolean
   riskMatched: boolean
+  termMatched: boolean
+  typesMatched: boolean
+  differences: string[]
   blockingReasons: string[]
   requiredConfirmations: ConfirmationDocument[]
   eligible: boolean

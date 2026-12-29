@@ -13,6 +13,7 @@ const matchCheck: SuitabilityCheck = {
   productId: 'product-1', version: 2, productCode: 'P0001', productName: '稳健债券组合',
   customerRiskLevel: 'C3', productRiskLevel: 'R2',
   otcEnabled: true, riskProfileValid: true, riskMatched: true,
+  termMatched: true, typesMatched: true, differences: [],
   blockingReasons: [], eligible: true, suitabilityResult: 'MATCH',
   requiredConfirmations: [
     { code: 'MATCH_CONFIRMATION', title: '适当性匹配意见及投资者确认书', content: '测试正文' },

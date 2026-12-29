@@ -8,11 +8,16 @@
 
 ## 当前范围
 
-按 issue #6 的验收范围实现：
+按项目文档和 #4 已上架版本快照实现：
 
-- 使用本地模拟的 OTC 权限和客户风险等级（只模拟这两项客户资料）。
+- 使用本地模拟的客户适当性资料：OTC 权限、风险等级、可接受的期限与品种、双录/CA 完成情况。
 - 风险资料缺失/失效、OTC 未开通、风险等级不匹配（产品风险高于客户风险）时阻断。
-- 风险匹配时展示适当性检查结果，首次签约要求阅读并确认《适当性匹配意见及投资者确认书》。
+- 风险匹配但投资期限或投资品种存在差异时，要求先签署《不适当警示及投资确认书》。
+- 风险、期限、品种均匹配时，首次签约要求确认《适当性匹配意见及投资者确认书》。
+- 组合含封闭/定开基金时，要求客户可接受期限相容并取得针对相关标的的特别同意；
+  #4 快照中锁定期或开放安排体现了这些标的。
+- 产品模板要求双录或 CA 认证时，客户未完成对应项即阻断；产品快照缺少这些字段时按“未知”处理，
+  不能当作“不要求”（#4 的旧快照可能返回 null）。
 - 产品目录和版本校验来自 #4：只返回已同步、已发布、可售的当前版本；
   提交时在订单写事务内再次调用 #4 的 `PublishedProducts.requireCurrent`，版本失效或停售即拒绝。
 - 模拟订购：写入本地记录并生成模拟后台回执，不接真实开户、电子签名或资金交易。
@@ -20,23 +25,15 @@
   同一产品当前版本不能重复签约。
 - 记录查询只返回当前登录客户的记录。
 
-暂不启用（待团队明确数据来源后再接）：
-
-- 投资期限、投资品种差异对应的《不适当警示及投资确认书》；
-- 封闭/定开基金的事先同意、双录、CA 认证等规则。
-
-这些是白皮书中的扩展要求，但 #4 当前的已上架版本快照没有提供结构化的产品期限、
-双录、CA 字段，因此没有在真实产品路径上做硬性拦截。issue #6 的验收清单也不包含这几项。
-如果后续决定纳入，需要先由 #4 在已上架版本数据中补充字段，再扩展本模块。
-
-另外，金额、起购额、每日累计限额和持有期持续适当性检查不在本次实现内。
+投资品种由 #4 已上架快照中的成份基金类别推导（货币/债券/权益/衍生品等）。
+金额、起购额、每日累计限额和持有期持续适当性检查不在本次实现内。
 
 ## 本地模拟客户
 
-| 账号 | OTC 权限 | 风险等级 | 风险资料 |
-| --- | --- | --- | --- |
-| `customer1` | 已开通 | C3 | 有效 |
-| `customer2` | 未开通 | C5 | 有效 |
+| 账号 | OTC 权限 | 风险等级 | 风险资料 | 可接受最长期限 | 认可的品种 | 双录 | CA |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `customer1` | 已开通 | C3 | 有效 | 中期 | 货币市场、固定收益、权益 | 已完成 | 已完成 |
+| `customer2` | 未开通 | C5 | 有效 | 长期 | 全部 | 未完成 | 未完成 |
 
 口令与 #1 一致：`PortfolioDemo26!`。客户资料由 `MockCustomerProfileGateway` 提供，不写入业务表。
 
@@ -80,6 +77,9 @@
   "otcEnabled": true,
   "riskProfileValid": true,
   "riskMatched": true,
+  "termMatched": true,
+  "typesMatched": true,
+  "differences": [],
   "blockingReasons": [],
   "requiredConfirmations": [
     {"code": "MATCH_CONFIRMATION", "title": "适当性匹配意见及投资者确认书", "content": "..."}
@@ -134,7 +134,7 @@
 | HTTP | code | 说明 |
 | --- | --- | --- |
 | 409 | `PRODUCT_VERSION_INVALID` | 产品已下架、停售，或传入版本不是当前版本 |
-| 409 | `SUITABILITY_BLOCKED` | OTC 未开通、风险资料缺失/失效、风险等级强不匹配 |
+| 409 | `SUITABILITY_BLOCKED` | OTC 未开通、风险资料缺失/失效、风险等级强不匹配、双录/CA 未完成、适当性字段未记录等 |
 | 409 | `CONFIRMATION_REQUIRED` | 未确认全部必读确认书 |
 | 409 | `DUPLICATE_SIGN_ORDER` | 同一客户对同一产品当前版本已有签约记录 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 幂等键被用于其他产品或版本 |
@@ -147,6 +147,8 @@
 
 - 后端通过 `ReviewPublishedProductGateway` 调用 #4 的 `PublishedProducts.get`（预检）和
   `PublishedProducts.requireCurrent`（提交时在写事务内加共享锁）。
+- 产品适当性字段（投资期限、双录、CA 要求、成份基金锁定期/开放安排）来自 #4 的已上架快照；
+  缺失字段不视为豁免。
 - #5 的产品详情“模拟签约”入口传 `/orders?productId=<id>&version=<整数版本>`；
   页面会按这个参数调用预检并显示结果。
 - #5 必须使用 #4 发布的产品 ID 和版本，不能用 #5 自己模拟的 `p1` 等 ID；
@@ -156,7 +158,8 @@
 
 ## 测试
 
-- 规则单元测试：`backend/src/test/java/edu/neu/portfolio/orders/SuitabilityEvaluatorTest.java`
+- 规则单元测试：`backend/src/test/java/edu/neu/portfolio/orders/SuitabilityEvaluatorTest.java`，
+  覆盖匹配、风险不匹配、OTC、期限/品种差异、封闭基金、双录/CA 及未知字段阻断。
 - 错误处理单元测试：`backend/src/test/java/edu/neu/portfolio/orders/OrderExceptionHandlerTest.java`
 - MySQL 集成测试：`backend/src/test/java/edu/neu/portfolio/orders/MySqlOrdersTest.java`。
   覆盖匹配成功、强不匹配、OTC 未开通、未确认协议、版本失效、重复点击（幂等/重复记录）、

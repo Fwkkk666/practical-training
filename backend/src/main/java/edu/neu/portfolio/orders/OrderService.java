@@ -55,7 +55,8 @@ class OrderService {
                 product.productId(), product.version(), product.productCode(), product.name(),
                 profile.riskLabel(), product.riskLabel(),
                 assessment.otcEnabled(), assessment.riskProfileValid(),
-                assessment.riskMatched(), assessment.blockingReasons(), required,
+                assessment.riskMatched(), assessment.termMatched(), assessment.typesMatched(),
+                assessment.differences(), assessment.blockingReasons(), required,
                 assessment.eligible(), assessment.suitabilityResult());
     }
 

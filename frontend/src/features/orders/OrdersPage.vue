@@ -230,6 +230,12 @@ onMounted(async () => {
               </div>
             </dl>
 
+            <div v-if="check.differences.length" class="reason-box warning">
+              <strong>适当性差异（需签署对应确认书）</strong>
+              <ul>
+                <li v-for="reason in check.differences" :key="reason">{{ reason }}</li>
+              </ul>
+            </div>
             <div v-if="check.blockingReasons.length" class="reason-box blocked" role="alert">
               <strong>暂不能签约</strong>
               <ul>
@@ -345,6 +351,7 @@ onMounted(async () => {
 .check-grid dd.ok { color: #136a3f; }
 .check-grid dd.bad { color: #a03a2f; }
 .reason-box { border-radius: .6rem; padding: .7rem .9rem; margin-bottom: .9rem; font-size: .9rem; }
+.reason-box.warning { background: #fff8e8; border: 1px solid #f0d9a7; }
 .reason-box.blocked { background: #fdece9; border: 1px solid #efc0b8; }
 .reason-box ul { margin: .4rem 0 0; padding-left: 1.2rem; }
 .reason-box li { line-height: 1.55; }
