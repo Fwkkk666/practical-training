@@ -49,9 +49,11 @@ public final class AllocationRules {
                 || rules.minCount() < 1 || rules.maxCount() < 1 || rules.maxRisk() < 1
                 || minWeight.signum() <= 0 || maxWeight.compareTo(HUNDRED) > 0
                 || minCash.signum() < 0 || maxCash.compareTo(HUNDRED) > 0
-                || minWeight.multiply(BigDecimal.valueOf(rules.minCount())).add(minCash).compareTo(HUNDRED) > 0
-                || maxWeight.multiply(BigDecimal.valueOf(rules.maxCount())).add(maxCash).compareTo(HUNDRED) < 0) {
-            errors.add(new Problem("RULE_CONFLICT", "rules", "策略与产品模板的配置范围冲突，无法同时满足"));
+                || !hasFeasibleCount(rules, minWeight, maxWeight, minCash, maxCash)) {
+            errors.add(new Problem("RULE_CONFLICT", "rules", "策略与产品模板的配置范围冲突：基金数量 "
+                    + rules.minCount() + "–" + rules.maxCount() + " 只、单只比例 "
+                    + rules.minWeight() + "%–" + rules.maxWeight() + "%、现金 "
+                    + rules.minCash() + "%–" + rules.maxCash() + "% 无法同时满足"));
         }
         Map<String, Fund> funds = pool.stream().collect(Collectors.toMap(Fund::code, Function.identity()));
         Set<String> seen = new HashSet<>();
@@ -66,8 +68,8 @@ public final class AllocationRules {
                 numeric = false;
                 continue;
             }
-            String code = row.code() == null ? "" : row.code().strip();
-            String weight = row.weight() == null ? "" : row.weight().strip();
+            String code = normalizeText(row.code());
+            String weight = normalizeText(row.weight());
             if (code.isEmpty() && weight.isEmpty()) continue;
             count++;
             if (code.isEmpty()) errors.add(new Problem("FUND_REQUIRED", field, "请选择基金"));
@@ -108,7 +110,7 @@ public final class AllocationRules {
             }
         }
         if (note != null && note.length() > 1000) errors.add(new Problem("NOTE_TOO_LONG", "concentrationNote", "集中度说明不能超过 1000 字"));
-        if (submission && !warnings.isEmpty() && (note == null || note.isBlank())) {
+        if (submission && !warnings.isEmpty() && normalizeText(note).isEmpty()) {
             errors.add(new Problem("CONCENTRATION_NOTE_REQUIRED", "concentrationNote", "请补充目标比例超过 20% 的集中度说明"));
         }
         return new Validation(errors.isEmpty(), numeric ? format(total) : null, numeric ? format(cash) : null,
@@ -117,6 +119,34 @@ public final class AllocationRules {
 
     public static String format(BigDecimal value) {
         return value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
+    // ECMAScript String.trim's exact whitespace set, including NBSP and BOM.
+    // Character.isWhitespace/isBlank/strip alone have different Unicode semantics.
+    public static String normalizeText(String value) {
+        if (value == null) return "";
+        int start = 0, end = value.length();
+        while (start < end && whitespace(value.charAt(start))) start++;
+        while (end > start && whitespace(value.charAt(end - 1))) end--;
+        return value.substring(start, end);
+    }
+
+    private static boolean whitespace(char c) {
+        return (c >= 0x0009 && c <= 0x000d) || c == 0x0020 || c == 0x00a0 || c == 0x1680
+                || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029
+                || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff;
+    }
+
+    private static boolean hasFeasibleCount(Rules rules, BigDecimal minWeight, BigDecimal maxWeight,
+                                             BigDecimal minCash, BigDecimal maxCash) {
+        // For an integer n, [n*minWeight,n*maxWeight] must overlap
+        // [100-maxCash,100-minCash]. Rounded integer bounds cover every allowed n.
+        if (minWeight.signum() <= 0 || maxWeight.signum() <= 0) return false;
+        var first = HUNDRED.subtract(maxCash).divide(maxWeight, 0, RoundingMode.CEILING)
+                .max(BigDecimal.valueOf(rules.minCount()));
+        var last = HUNDRED.subtract(minCash).divide(minWeight, 0, RoundingMode.FLOOR)
+                .min(BigDecimal.valueOf(rules.maxCount()));
+        return first.compareTo(last) <= 0;
     }
 
     private static String min(String a, String b) { return format(new BigDecimal(a).min(new BigDecimal(b))); }

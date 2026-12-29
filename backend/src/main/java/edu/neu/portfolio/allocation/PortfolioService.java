@@ -29,7 +29,7 @@ public class PortfolioService {
     @Transactional(readOnly = true)
     public List<Fund> search(String productId, String ownerId, String query) {
         var rules = rules(owned(productId, ownerId));
-        String search = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
+        String search = AllocationRules.normalizeText(query).toLowerCase(Locale.ROOT);
         return pool().stream().filter(fund -> AllocationRules.eligible(fund, rules))
                 .filter(fund -> fund.code().contains(search) || fund.name().toLowerCase(Locale.ROOT).contains(search))
                 .toList();
@@ -99,10 +99,12 @@ public class PortfolioService {
     private Configuration configuration(Product product) {
         var rules = rules(product);
         var rows = jdbc.query("""
-                SELECT fund_code, fund_name, category, weight FROM portfolio_product_config_fund
-                 WHERE product_id = ? ORDER BY fund_code
+                SELECT c.fund_code, c.fund_name, c.category, c.weight,
+                       COALESCE(f.lock_days, 0), COALESCE(f.opening_arrangement, ''), COALESCE(f.risk_notice, '')
+                  FROM portfolio_product_config_fund c LEFT JOIN fund_pool f ON f.code = c.fund_code
+                 WHERE c.product_id = ? ORDER BY c.fund_code
                 """, (rs, row) -> new Holding(rs.getString(1), rs.getString(2), rs.getString(3),
-                        AllocationRules.format(rs.getBigDecimal(4))), product.id());
+                        AllocationRules.format(rs.getBigDecimal(4)), rs.getInt(5), rs.getString(6), rs.getString(7)), product.id());
         var note = jdbc.query("SELECT concentration_note FROM portfolio_product_config WHERE product_id = ?",
                 (rs, row) -> rs.getString(1), product.id()).stream().findFirst().orElse("");
         var allocations = rows.stream().map(row -> new Allocation(row.code(), row.weight())).toList();
@@ -148,28 +150,31 @@ public class PortfolioService {
 
     private List<Fund> pool() {
         return jdbc.query("""
-                SELECT code, name, category, risk_level, index_fund, enabled, authorized, admission_ready, lock_days
+                SELECT code, name, category, risk_level, index_fund, enabled, authorized, admission_ready, lock_days,
+                       opening_arrangement, risk_notice
                   FROM fund_pool ORDER BY code
                 """, (rs, row) -> new Fund(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4),
-                        rs.getBoolean(5), rs.getBoolean(6), rs.getBoolean(7), rs.getBoolean(8), rs.getInt(9)));
+                        rs.getBoolean(5), rs.getBoolean(6), rs.getBoolean(7), rs.getBoolean(8), rs.getInt(9),
+                        rs.getString(10), rs.getString(11)));
     }
 
     private void replace(String id, List<Allocation> funds, String note, String cash, List<Fund> pool, Timestamp now) {
         jdbc.update("DELETE FROM portfolio_product_config_fund WHERE product_id = ?", id);
         jdbc.update("UPDATE portfolio_product_config SET cash_weight = ?, concentration_note = ?, updated_at = ? WHERE product_id = ?",
-                new BigDecimal(cash), note == null ? "" : note.strip(), now, id);
+                new BigDecimal(cash), AllocationRules.normalizeText(note), now, id);
         insertFunds(id, funds, pool);
     }
 
     private void insertFunds(String id, List<Allocation> allocations, List<Fund> pool) {
         for (var allocation : allocations) {
-            if ((allocation.code() == null || allocation.code().isBlank())
-                    && (allocation.weight() == null || allocation.weight().isBlank())) continue;
-            var fund = pool.stream().filter(item -> item.code().equals(allocation.code().strip())).findFirst().orElseThrow();
+            var code = AllocationRules.normalizeText(allocation.code());
+            var weight = AllocationRules.normalizeText(allocation.weight());
+            if (code.isEmpty() && weight.isEmpty()) continue;
+            var fund = pool.stream().filter(item -> item.code().equals(code)).findFirst().orElseThrow();
             jdbc.update("""
                     INSERT INTO portfolio_product_config_fund (product_id, fund_code, fund_name, category, weight)
                     VALUES (?, ?, ?, ?, ?)
-                    """, id, fund.code(), fund.name(), fund.category(), new BigDecimal(allocation.weight().strip()));
+                    """, id, fund.code(), fund.name(), fund.category(), new BigDecimal(weight));
         }
     }
 

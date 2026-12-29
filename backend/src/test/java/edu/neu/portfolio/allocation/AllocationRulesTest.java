@@ -42,11 +42,11 @@ class AllocationRulesTest {
     void blocksEachUnavailableFundAttribute() {
         var rules = new Rules(1, 5, "0.01", "100.00", "0.00", "100.00", 3, 0, List.of("债券类"));
         for (var fund : List.of(
-                new Fund("1", "停用", "债券类", 2, false, false, true, true, 0),
-                new Fund("1", "未授权", "债券类", 2, false, true, false, true, 0),
-                new Fund("1", "资料缺失", "债券类", 2, false, true, true, false, 0),
-                new Fund("1", "锁定期冲突", "债券类", 2, false, true, true, true, 1),
-                new Fund("1", "风险标识缺失", "债券类", 0, false, true, true, true, 0))) {
+                new Fund("1", "停用", "债券类", 2, false, false, true, true, 0, "", ""),
+                new Fund("1", "未授权", "债券类", 2, false, true, false, true, 0, "", ""),
+                new Fund("1", "资料缺失", "债券类", 2, false, true, true, false, 0, "", ""),
+                new Fund("1", "锁定期冲突", "债券类", 2, false, true, true, true, 1, "", ""),
+                new Fund("1", "风险标识缺失", "债券类", 0, false, true, true, true, 0, "", ""))) {
             assertFalse(AllocationRules.eligible(fund, rules));
         }
     }

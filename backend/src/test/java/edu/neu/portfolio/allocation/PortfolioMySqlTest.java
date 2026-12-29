@@ -142,6 +142,102 @@ class PortfolioMySqlTest {
     }
 
     @Test
+    void defaultsAndRevokedMetadataCannotEnterOrPassSubmission() throws Exception {
+        var id = create("BALANCED", "BALANCED");
+        var original = List.of(new Allocation("010201", "15"));
+        data(save(id, 1, original), 200);
+        jdbc.update("INSERT INTO fund_pool (code, name, category) VALUES ('099999', '验收样例', '债券类')");
+        assertEquals(0, jdbc.queryForObject("SELECT risk_level FROM fund_pool WHERE code = '099999'", Integer.class));
+        assertFalse(jdbc.queryForObject("SELECT authorized FROM fund_pool WHERE code = '099999'", Boolean.class));
+        assertFalse(jdbc.queryForObject("SELECT admission_ready FROM fund_pool WHERE code = '099999'", Boolean.class));
+        var unknown = List.of(new Allocation("099999", "15"));
+        assertRejectedFund(id, 2, unknown, "099999");
+        for (var column : List.of("authorized", "admission_ready", "risk_level")) {
+            jdbc.update("UPDATE fund_pool SET risk_level = 3, authorized = TRUE, admission_ready = TRUE WHERE code = '010201'");
+            // Column names are fixed test literals, never request input.
+            jdbc.update("UPDATE fund_pool SET " + column + " = 0 WHERE code = '010201'");
+            assertRejectedFund(id, 2, original, "010201");
+            assertThrows(AllocationException.class, () -> portfolios.validateForSubmission(id, 2));
+            assertEquals("15.00", jdbc.queryForObject("SELECT weight FROM portfolio_product_config_fund WHERE product_id = ?", String.class, id));
+            assertEquals("85.00", jdbc.queryForObject("SELECT cash_weight FROM portfolio_product_config WHERE product_id = ?", String.class, id));
+        }
+    }
+
+    @Test
+    void normalizesUnicodeWhitespaceForChecksAndPersistence() throws Exception {
+        var id = create("BALANCED", "BALANCED");
+        var blank = " \t\u00a0\ufeff";
+        var funds = List.of(new Allocation("\u00a0010204\u00a0", "21\u00a0"));
+        var saved = data(writeRequest(id, new Request(1, funds, blank), false), 200);
+        assertEquals("", saved.path("concentrationNote").asText());
+        assertFalse(saved.path("validation").path("valid").asBoolean());
+        var validation = data(writeRequest(id, new Request(2, funds, blank), true), 200);
+        assertFalse(validation.path("valid").asBoolean());
+        assertEquals("CONCENTRATION_NOTE_REQUIRED", validation.path("errors").get(0).path("code").asText());
+        var normalized = data(writeRequest(id, new Request(2, List.of(new Allocation(blank+"010201"+blank, "15"+blank)),
+                blank+"配置依据"+blank), false), 200);
+        assertEquals("配置依据", normalized.path("concentrationNote").asText());
+        assertEquals("010201", normalized.path("funds").get(0).path("code").asText());
+        assertEquals("15.00", normalized.path("funds").get(0).path("weight").asText());
+        assertEquals("85.00", normalized.path("cashWeight").asText());
+    }
+
+    @Test
+    void longNoteUsesBusinessFieldErrorsWithoutOverwritingTheSavedVersion() throws Exception {
+        var id = create("BALANCED", "BALANCED");
+        var funds = List.of(new Allocation("010201", "15"));
+        var saved = data(writeRequest(id, new Request(1, funds, "理".repeat(1000)), false), 200);
+        assertEquals(1000, saved.path("concentrationNote").asText().length());
+        var bad = writeRequest(id, new Request(2, funds, "理".repeat(1001)), false);
+        assertEquals(400, bad.getResponse().getStatus());
+        var error = json.readTree(bad.getResponse().getContentAsString());
+        assertEquals("INVALID_ALLOCATION", error.path("code").asText());
+        assertNoteProblem(error.path("data"));
+        assertNoteProblem(data(writeRequest(id, new Request(2, funds, "理".repeat(1001)), true), 200));
+        assertEquals(saved, data(mvc.perform(get(path(id)).with(advisor("advisor1"))).andReturn(), 200));
+    }
+
+    @Test
+    void rejectsAnIntegerCountGapAndAcceptsThe45PercentControl() throws Exception {
+        var id = create("BALANCED", "BALANCED");
+        jdbc.update("UPDATE portfolio_allocation_rule SET min_count=1, max_count=2, min_weight=60, max_weight=70, min_cash=0, max_cash=10 WHERE scope='FEATURE' AND code='BALANCED'");
+        var result = data(writeRequest(id, new Request(1, List.of(new Allocation("010201", "60")), ""), true), 200);
+        assertEquals("RULE_CONFLICT", result.path("errors").get(0).path("code").asText());
+        var message = result.path("errors").get(0).path("message").asText();
+        assertTrue(message.contains("1–2") && message.contains("60.00%–70.00%") && message.contains("0.00%–10.00%"));
+        assertEquals(400, save(id, 1, List.of(new Allocation("010201", "60"))).getResponse().getStatus());
+        jdbc.update("UPDATE portfolio_allocation_rule SET min_weight=45 WHERE scope='FEATURE' AND code='BALANCED'");
+        var control = List.of(new Allocation("010201", "45"), new Allocation("010202", "45"));
+        assertTrue(data(writeRequest(id, new Request(1, control, ""), true), 200).path("valid").asBoolean());
+        assertEquals("10.00", data(save(id, 1, control), 200).path("cashWeight").asText());
+    }
+
+    @Test
+    void returnsOpeningAndRiskMetadataAndRejectsExcessLockPeriods() throws Exception {
+        var id = create("BALANCED", "BALANCED");
+        jdbc.update("UPDATE portfolio_allocation_rule SET max_lock_days=30 WHERE (scope='STRATEGY' AND code='BALANCED') OR (scope='FEATURE' AND code='BALANCED')");
+        jdbc.update("""
+                INSERT INTO fund_pool (code,name,category,risk_level,index_fund,enabled,authorized,admission_ready,lock_days,opening_arrangement,risk_notice)
+                VALUES ('099998','锁定期验收样例','债券类',2,FALSE,TRUE,TRUE,TRUE,30,'每月首个交易日开放','锁定期间无法赎回'),
+                       ('099997','超期验收样例','债券类',2,FALSE,TRUE,TRUE,TRUE,31,'每季开放','存在流动性风险'),
+                       ('099996','特殊开放验收样例','债券类',2,FALSE,TRUE,TRUE,TRUE,0,'每季度首个交易日开放','非开放期无法赎回')
+                """);
+        mvc.perform(get(path(id)+"/funds").param("q", "099998").with(advisor("advisor1")))
+                .andExpect(jsonPath("$.data[0].lockDays").value(30))
+                .andExpect(jsonPath("$.data[0].openingArrangement").value("每月首个交易日开放"))
+                .andExpect(jsonPath("$.data[0].riskNotice").value("锁定期间无法赎回"));
+        var saved = data(save(id, 1, List.of(new Allocation("099998", "15"), new Allocation("099996", "15"))), 200);
+        var lockFund = saved.path("funds").get(1);
+        assertEquals(30, lockFund.path("lockDays").asInt());
+        assertEquals("每月首个交易日开放", lockFund.path("openingArrangement").asText());
+        assertEquals("锁定期间无法赎回", lockFund.path("riskNotice").asText());
+        assertRejectedFund(id, 2, List.of(new Allocation("099997", "15")), "099997");
+        // Re-check the strategy as well as the template upper bound.
+        jdbc.update("UPDATE portfolio_allocation_rule SET max_lock_days=29 WHERE scope='STRATEGY' AND code='BALANCED'");
+        assertRejectedFund(id, 2, List.of(new Allocation("099998", "15")), "099998");
+    }
+
+    @Test
     void savesConcentrationNoteAndValidationEndpointDoesNotSubmitOrPersistInputs() throws Exception {
         var id = create("BALANCED", "BALANCED");
         var funds = List.of(new Allocation("010204", "21"));
@@ -211,6 +307,30 @@ class PortfolioMySqlTest {
     private MvcResult save(String id, int version, List<Allocation> funds) throws Exception {
         return mvc.perform(put(path(id)).with(advisor("advisor1")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(new Request(version, funds, "")))).andReturn();
+    }
+    private MvcResult writeRequest(String id, Request body, boolean validation) throws Exception {
+        return mvc.perform((validation ? post(path(id)+"/validate") : put(path(id)))
+                .with(advisor("advisor1")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body))).andReturn();
+    }
+    private void assertRejectedFund(String id, int version, List<Allocation> funds, String code) throws Exception {
+        mvc.perform(get(path(id)+"/funds").param("q", code).with(advisor("advisor1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+        var rejected = save(id, version, funds);
+        assertEquals(400, rejected.getResponse().getStatus());
+        assertEquals("INELIGIBLE_FUND", json.readTree(rejected.getResponse().getContentAsString())
+                .path("data").path("errors").get(0).path("code").asText());
+        var validation = data(writeRequest(id, new Request(version, funds, ""), true), 200);
+        assertFalse(validation.path("valid").asBoolean());
+        assertEquals("INELIGIBLE_FUND", validation.path("errors").get(0).path("code").asText());
+        assertEquals(version, jdbc.queryForObject("SELECT version FROM portfolio_product WHERE id = ?", Integer.class, id));
+    }
+    private void assertNoteProblem(JsonNode validation) {
+        assertFalse(validation.path("valid").asBoolean());
+        var problem = validation.path("errors").get(0);
+        assertEquals("NOTE_TOO_LONG", problem.path("code").asText());
+        assertEquals("concentrationNote", problem.path("field").asText());
+        assertTrue(problem.path("message").asText().contains("1000"));
     }
     private JsonNode data(MvcResult result, int expected) throws Exception {
         assertEquals(expected, result.getResponse().getStatus(), result.getResponse().getContentAsString());

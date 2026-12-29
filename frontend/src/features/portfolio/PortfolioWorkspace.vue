@@ -7,7 +7,7 @@ import { statusLabel, type ProductSummary } from '../product/model'
 import { permissions } from '../session/model'
 import { useSession } from '../session/store'
 import { portfolioApi } from './api'
-import { validateAllocation, type Configuration, type Fund, type Holding, type Validation } from './model'
+import { defaultProductId, hasOpeningRisk, validateAllocation, type Configuration, type Fund, type Holding, type Validation } from './model'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,6 +33,8 @@ const busy = computed(() => loading.value || saving.value || checking.value)
 const editable = computed(() => !!config.value?.editable && session.hasPermission(permissions.portfolio))
 const selectedId = computed(() => typeof route.query.productId === 'string' ? route.query.productId : '')
 const product = computed(() => products.value.find(item => item.id === config.value?.productId))
+const noEditableProducts = computed(() => products.value.length > 0
+  && !products.value.some(item => item.status === 'DRAFT' || item.status === 'REJECTED'))
 const available = computed(() => {
   const search = query.value.trim().toLocaleLowerCase()
   return pool.value.filter(fund => fund.code.includes(search) || fund.name.toLocaleLowerCase().includes(search))
@@ -91,12 +93,15 @@ async function start() {
   error.value = ''
   try {
     products.value = await productsApi.list()
-    if (selectedId.value) await load(selectedId.value)
-    else if (products.value.length) {
-      const first = products.value.find(item => item.status === 'DRAFT' || item.status === 'REJECTED') ?? products.value[0]
-      await router.replace({ name: 'portfolio', query: { productId: first.id } })
-    } else loading.value = false
+    await loadSelection(selectedId.value)
   } catch (reason) { fail(reason); loading.value = false }
+}
+
+async function loadSelection(id: string) {
+  const fallback = defaultProductId(products.value)
+  if (!id && fallback) {
+    await router.replace({ name: 'portfolio', query: { productId: fallback } })
+  } else await load(id)
 }
 
 function canDiscard() { return !dirty.value || window.confirm('有尚未保存的基金配置，确定放弃修改吗？') }
@@ -118,7 +123,8 @@ function changed() {
 }
 function add(fund: Fund) {
   if (!editable.value || busy.value || rows.value.some(row => row.code === fund.code)) return
-  rows.value.push({ code: fund.code, name: fund.name, category: fund.category, weight: '' })
+  rows.value.push({ code: fund.code, name: fund.name, category: fund.category, weight: '',
+    lockDays: fund.lockDays, openingArrangement: fund.openingArrangement, riskNotice: fund.riskNotice })
   changed()
 }
 function remove(index: number) { rows.value.splice(index, 1); changed() }
@@ -150,12 +156,17 @@ async function validate() {
   } catch (reason) { fail(reason) } finally { checking.value = false }
 }
 
-watch(selectedId, id => { void load(id) })
+watch(selectedId, id => { void loadSelection(id) })
 onMounted(() => { void start(); window.addEventListener('beforeunload', beforeUnload) })
 onBeforeUnmount(() => { generation++; window.removeEventListener('beforeunload', beforeUnload) })
 onBeforeRouteLeave(to => to.name === 'login' || to.name === 'forbidden' || !session.user
   || (!saving.value && canDiscard()))
-onBeforeRouteUpdate((to, from) => to.query.productId === from.query.productId || (!saving.value && canDiscard()))
+onBeforeRouteUpdate((to, from) => {
+  if (to.query.productId === from.query.productId) return true
+  if (saving.value || !canDiscard()) return false
+  baseline.value = fingerprint()
+  return true
+})
 function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.preventDefault() }
 </script>
 
@@ -178,8 +189,8 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.prevent
     <p v-if="notice" class="portfolio-notice" role="status">{{ notice }}</p>
     <p v-if="loading" role="status">正在读取产品及可选基金…</p>
     <div v-else-if="!config" class="portfolio-empty">
-      <h2>{{ error ? '暂时无法读取配置' : '先创建一份产品草稿' }}</h2>
-      <p>{{ error ? '可重新加载，或选择其他产品。' : '保存产品基本信息后，就可以在这里添加基金和设置目标比例。' }}</p>
+      <h2>{{ error ? '暂时无法读取配置' : products.length ? '请选择要查看的产品' : '先创建一份产品草稿' }}</h2>
+      <p>{{ error ? '可重新加载，或选择其他产品。' : products.length ? '可从上方产品列表选择并查看已保存的配置。' : '保存产品基本信息后，就可以在这里添加基金和设置目标比例。' }}</p>
       <RouterLink to="/advisor/products">前往产品草稿 →</RouterLink>
     </div>
 
@@ -190,6 +201,7 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.prevent
         <span v-else class="saved-indicator">已读取保存版本</span>
       </div>
       <p v-if="!editable" class="portfolio-notice">当前状态仅可查看配置，草稿和已驳回产品可编辑。</p>
+      <p v-if="noEditableProducts" class="portfolio-notice">暂无可编辑产品，当前展示已保存配置及产品状态。</p>
       <p v-if="stale" class="portfolio-error" role="alert">产品或规则已变更。当前输入仍保留，请记录需要的修改后重新加载。</p>
 
       <details class="portfolio-rules" open>
@@ -199,6 +211,7 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.prevent
           <span>单只比例 <strong>{{ config.rules.minWeight }}%–{{ config.rules.maxWeight }}%</strong></span>
           <span>现金比例 <strong>{{ config.rules.minCash }}%–{{ config.rules.maxCash }}%</strong></span>
           <span>准入范围 <strong>≤ R{{ config.rules.maxRisk }} · {{ config.rules.categories.join(' / ') || '无交集' }}</strong></span>
+          <span>允许锁定期 <strong>不超过 {{ config.rules.maxLockDays }} 天</strong></span>
         </div>
         <p>按策略、产品模板与拟报风险等级共同限制。比例最多两位小数；目标配置不会触发客户交易。</p>
       </details>
@@ -211,7 +224,13 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.prevent
           <p class="small-text">{{ available.length }} 只符合当前产品准入要求</p>
           <ul v-if="available.length" class="fund-pool-list">
             <li v-for="fund in available" :key="fund.code">
-              <div><strong>{{ fund.name }}</strong><span>{{ fund.code }} · {{ fund.category }} · R{{ fund.riskLevel }}</span></div>
+              <div><strong>{{ fund.name }}</strong><span>{{ fund.code }} · {{ fund.category }} · R{{ fund.riskLevel }}</span>
+                <div v-if="hasOpeningRisk(fund)" class="opening-risk" :data-testid="`pool-opening-${fund.code}`">
+                  <span>锁定期：{{ fund.lockDays }} 天</span>
+                  <span>开放安排：{{ fund.openingArrangement || '以基金条款为准' }}</span>
+                  <span>风险提示：{{ fund.riskNotice || '锁定或非开放期间可能无法赎回，请确认产品期限与流动性风险。' }}</span>
+                </div>
+              </div>
               <button class="quiet-button" :aria-label="`添加 ${fund.name}`"
                 :disabled="!editable || busy || rows.some(row => row.code === fund.code) || rows.length >= config.rules.maxCount"
                 @click="add(fund)">{{ rows.some(row => row.code === fund.code) ? '已添加' : '添加' }}</button>
@@ -230,7 +249,13 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.prevent
               <table class="allocation-table">
                 <thead><tr><th scope="col">基金</th><th scope="col">目标比例</th><th scope="col"><span class="visually-hidden">操作</span></th></tr></thead>
                 <tbody><tr v-for="(row, index) in rows" :key="row.code">
-                  <td><strong>{{ row.name }}</strong><span>{{ row.code }} · {{ row.category }}</span></td>
+                  <td><strong>{{ row.name }}</strong><span>{{ row.code }} · {{ row.category }}</span>
+                    <div v-if="hasOpeningRisk(row)" class="opening-risk" :data-testid="`selected-opening-${row.code}`">
+                      <span>锁定期：{{ row.lockDays }} 天</span>
+                      <span>开放安排：{{ row.openingArrangement || '以基金条款为准' }}</span>
+                      <span>风险提示：{{ row.riskNotice || '锁定或非开放期间可能无法赎回，请确认产品期限与流动性风险。' }}</span>
+                    </div>
+                  </td>
                   <td><div class="weight-field"><input v-model="row.weight" :aria-label="`${row.name}目标比例`"
                     :aria-invalid="report?.errors.some(item => item.field === `funds[${index}]`) || undefined"
                     inputmode="decimal" maxlength="7" placeholder="0.00" @input="changed"><span>%</span></div></td>
@@ -302,6 +327,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .fund-pool-list strong, .allocation-table strong { display: block; font-size: .85rem; overflow-wrap: anywhere; }
 .fund-pool-list span, .allocation-table td > span { display: block; font-size: .75rem; margin-top: .3rem; color: var(--muted); }
 .fund-pool-list button { min-height: 2.25rem; font-size: .8rem; }
+.opening-risk { margin-top: .5rem; padding: .55rem; border-left: 3px solid #d2ad64; background: #fff8e9; overflow-wrap: anywhere; }
+.opening-risk span { display: block; font-size: .75rem; color: #745419; line-height: 1.65; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .allocation-table { width: 100%; border-collapse: collapse; text-align: left; }
 .allocation-table th { padding: .65rem .2rem; font-size: .75rem; color: var(--muted); border-bottom: 1px solid var(--line); }

@@ -8,9 +8,13 @@ export interface Fund {
   authorized: boolean
   admissionReady: boolean
   lockDays: number
+  openingArrangement: string
+  riskNotice: string
 }
 export interface Allocation { code: string; weight: string }
-export interface Holding extends Allocation { name: string; category: string }
+export interface Holding extends Allocation {
+  name: string; category: string; lockDays: number; openingArrangement: string; riskNotice: string
+}
 export interface Rules {
   minCount: number; maxCount: number
   minWeight: string; maxWeight: string
@@ -32,9 +36,19 @@ export interface Configuration {
   concentrationNote: string; validation: Validation
 }
 
+export function normalizeText(raw: string): string { return raw.trim() }
+
+export function defaultProductId(products: { id: string; status: string }[]): string {
+  return (products.find(item => item.status === 'DRAFT' || item.status === 'REJECTED') ?? products[0])?.id ?? ''
+}
+
+export function hasOpeningRisk(fund: Pick<Fund, 'lockDays' | 'openingArrangement' | 'riskNotice'>): boolean {
+  return fund.lockDays > 0 || !!normalizeText(fund.openingArrangement) || !!normalizeText(fund.riskNotice)
+}
+
 // All percentages use hundredths of a percentage point, never floating-point sums.
 export function parseWeight(raw: string): number | null {
-  const value = raw.trim()
+  const value = normalizeText(raw)
   if (!/^[0-9]{1,3}(\.[0-9]{1,2})?$/.test(value)) return null
   const [whole, fraction = ''] = value.split('.')
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
@@ -61,8 +75,9 @@ export function validateAllocation(rows: Allocation[], note: string, rules: Rule
   if (rules.minCount > rules.maxCount || minWeight > maxWeight || minCash > maxCash || !rules.categories.length
     || rules.minCount < 1 || rules.maxCount < 1 || rules.maxRisk < 1
     || minWeight <= 0 || maxWeight > 10000 || minCash < 0 || maxCash > 10000
-    || minWeight * rules.minCount + minCash > 10000 || maxWeight * rules.maxCount + maxCash < 10000) {
-    errors.push({ code: 'RULE_CONFLICT', field: 'rules', message: '策略与产品模板的配置范围冲突，无法同时满足' })
+    || Math.max(rules.minCount, Math.ceil((10000 - maxCash) / maxWeight))
+      > Math.min(rules.maxCount, Math.floor((10000 - minCash) / minWeight))) {
+    errors.push({ code: 'RULE_CONFLICT', field: 'rules', message: `策略与产品模板的配置范围冲突：基金数量 ${rules.minCount}–${rules.maxCount} 只、单只比例 ${rules.minWeight}%–${rules.maxWeight}%、现金 ${rules.minCash}%–${rules.maxCash}% 无法同时满足` })
   }
   const seen = new Set<string>()
   const funds = new Map(pool.map(fund => [fund.code, fund]))
@@ -70,8 +85,8 @@ export function validateAllocation(rows: Allocation[], note: string, rules: Rule
   let numeric = true
   let count = 0
   rows.forEach((row, index) => {
-    const code = row.code.trim()
-    const weight = row.weight.trim()
+    const code = normalizeText(row.code)
+    const weight = normalizeText(row.weight)
     if (!code && !weight) return
     count++
     const field = `funds[${index}]`
@@ -104,7 +119,7 @@ export function validateAllocation(rows: Allocation[], note: string, rules: Rule
     }
   }
   if (note.length > 1000) errors.push({ code: 'NOTE_TOO_LONG', field: 'concentrationNote', message: '集中度说明不能超过 1000 字' })
-  if (submission && warnings.length && !note.trim()) errors.push({ code: 'CONCENTRATION_NOTE_REQUIRED', field: 'concentrationNote', message: '请补充目标比例超过 20% 的集中度说明' })
+  if (submission && warnings.length && !normalizeText(note)) errors.push({ code: 'CONCENTRATION_NOTE_REQUIRED', field: 'concentrationNote', message: '请补充目标比例超过 20% 的集中度说明' })
   return { valid: !errors.length, totalWeight: numeric ? formatWeight(total) : null,
     cashWeight: numeric ? formatWeight(cash) : null, errors, warnings }
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { eligible, validateAllocation, type Allocation, type Fund, type Rules } from './model'
+import { defaultProductId, eligible, hasOpeningRisk, validateAllocation, type Allocation, type Fund, type Rules } from './model'
 
 interface Case {
   name: string; funds: Allocation[]; rules?: Partial<Rules>; note?: string; submission?: boolean
@@ -25,5 +25,16 @@ describe('shared allocation acceptance cases', () => {
     for (const patch of [{ enabled: false }, { authorized: false }, { admissionReady: false }, { lockDays: 1 }, { riskLevel: 0 }]) {
       expect(eligible({ ...fund, ...patch }, fixtures.rules)).toBe(false)
     }
+  })
+  it('selects an editable draft first, then a read-only product, and only returns empty for an empty list', () => {
+    expect(defaultProductId([{ id: 'listed', status: 'LISTED' }, { id: 'draft', status: 'DRAFT' }])).toBe('draft')
+    expect(defaultProductId([{ id: 'rejected', status: 'REJECTED' }])).toBe('rejected')
+    expect(defaultProductId([{ id: 'listed', status: 'LISTED' }])).toBe('listed')
+    expect(defaultProductId([])).toBe('')
+  })
+  it('shows both a positive lock period and a special opening arrangement with no fixed lock', () => {
+    expect(hasOpeningRisk({ lockDays: 30, openingArrangement: '', riskNotice: '' })).toBe(true)
+    expect(hasOpeningRisk({ lockDays: 0, openingArrangement: '每季度开放', riskNotice: '' })).toBe(true)
+    expect(hasOpeningRisk({ lockDays: 0, openingArrangement: '', riskNotice: '' })).toBe(false)
   })
 })

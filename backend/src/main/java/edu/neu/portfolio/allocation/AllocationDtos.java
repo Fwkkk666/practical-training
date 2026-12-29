@@ -12,11 +12,12 @@ public final class AllocationDtos {
     public record Allocation(String code, String weight) {}
     public record Request(@NotNull @Min(1) Integer version,
                           @NotNull @Size(max = 100) List<@NotNull @Valid Allocation> funds,
-                          @Size(max = 1000) String concentrationNote) {}
+                          String concentrationNote) {}
     public record Fund(String code, String name, String category, int riskLevel,
                        boolean indexFund, boolean enabled, boolean authorized,
-                       boolean admissionReady, int lockDays) {}
-    public record Holding(String code, String name, String category, String weight) {}
+                       boolean admissionReady, int lockDays, String openingArrangement, String riskNotice) {}
+    public record Holding(String code, String name, String category, String weight,
+                          int lockDays, String openingArrangement, String riskNotice) {}
     public record Rules(int minCount, int maxCount, String minWeight, String maxWeight,
                         String minCash, String maxCash, int maxRisk, int maxLockDays,
                         List<String> categories) {}
