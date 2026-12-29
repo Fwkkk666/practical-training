@@ -6,6 +6,7 @@ import HomePage from './features/HomePage.vue'
 import LoginPage from './features/session/LoginPage.vue'
 import ModulePage from './features/ModulePage.vue'
 import ProductWorkspace from './features/product/ProductWorkspace.vue'
+import PortfolioWorkspace from './features/portfolio/PortfolioWorkspace.vue'
 import StatusPage from './features/StatusPage.vue'
 
 declare module 'vue-router' {
@@ -21,9 +22,9 @@ export function createAppRouter(pinia: Pinia) {
     routes: [
       { path: '/', name: 'home', component: HomePage, meta: { protected: true } },
       { path: '/login', name: 'login', component: LoginPage },
-      ...modules.map(item => item.name === 'products'
+      ...modules.map(item => item.name === 'products' || item.name === 'portfolio'
         ? {
-            path: item.path, name: item.name, component: ProductWorkspace,
+            path: item.path, name: item.name, component: item.name === 'products' ? ProductWorkspace : PortfolioWorkspace,
             meta: { protected: true, grants: item.grants },
           }
         : {

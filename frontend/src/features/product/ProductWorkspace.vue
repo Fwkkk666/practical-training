@@ -289,6 +289,9 @@ onMounted(async () => {
 
           <section v-if="selected" class="product-config" aria-label="初始基金配置">
             <h3>初始基金配置</h3>
+            <RouterLink :to="{ name: 'portfolio', query: { productId: selected.id } }">
+              {{ canEdit ? '下一步：配置基金 →' : '查看基金配置 →' }}
+            </RouterLink>
             <p v-if="!selected.funds.length" class="product-muted">
               尚未配置基金，现金比例 {{ selected.cashWeight }}%。
             </p>
