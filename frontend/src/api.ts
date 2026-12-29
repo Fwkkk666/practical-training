@@ -11,6 +11,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly requestId?: string,
+    readonly data?: unknown,
   ) {
     super(message)
   }
@@ -30,7 +31,7 @@ export async function api<T>(path: `/api/${string}`, init: RequestInit = {}): Pr
   if (!response.ok || !body || body.code !== 'OK') {
     throw new ApiError(
       response.status, body?.code ?? 'INVALID_RESPONSE',
-      body?.message ?? '服务响应异常，请重试', body?.requestId,
+      body?.message ?? '服务响应异常，请重试', body?.requestId, body?.data,
     )
   }
   return body.data

@@ -70,21 +70,6 @@ class ProductRepository {
                 id, ownerId, expectedVersion);
     }
 
-    void insertConfig(String productId, BigDecimal cashWeight,
-                      List<ProductDtos.FundWeight> funds, Instant now) {
-        jdbc.update("""
-                INSERT INTO portfolio_product_config (product_id, cash_weight, updated_at)
-                VALUES (?, ?, ?)
-                """, productId, cashWeight, Timestamp.from(now));
-        for (var fund : funds) {
-            jdbc.update("""
-                    INSERT INTO portfolio_product_config_fund
-                        (product_id, fund_code, fund_name, category, weight)
-                    VALUES (?, ?, ?, ?, ?)
-                    """, productId, fund.code(), fund.name(), fund.category(), new BigDecimal(fund.weight()));
-        }
-    }
-
     StoredConfig findConfig(String productId) {
         var cash = jdbc.query("SELECT cash_weight FROM portfolio_product_config WHERE product_id = ?",
                         (rs, row) -> rs.getBigDecimal(1), productId)

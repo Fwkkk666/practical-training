@@ -48,3 +48,49 @@
 在 `backend/src/main/resources/db/migration` 新增 `VyyyyMMddHHmmss__description.sql`，编号使用 UTC 格式。合并前核对新编号唯一且大于主线当前最大版本。首个版本为 `20261222090000`，新编号小于或等于此值时向后顺延。已执行的迁移通过新文件修正。Hibernate 只校验表结构，Flyway 禁用 clean。角色词汇随迁移安装，用户仅由显式 demo 初始化或后续开户流程建立。公开 ID 为不含用户名的字符串，建档后保持稳定。
 
 MySQL 用 utf8mb4，数据库会话和 JDBC 使用 UTC，接口时间使用带偏移的 ISO 8601，例如 `2026-12-22T09:00:00Z`。业务金额和比例通过 `BigDecimal`、`DECIMAL` 和 JSON 十进制字符串表达。实际精度归对应业务模块。
+
+## #3 基金配置
+
+本模块基于 #2 的 `feature/2-product-drafts` 分支，复用其产品、基金池和配置表。迁移 `V20261229130000` 扩展准入字段、策略/模板约束及集中度说明，不更改旧迁移。部署时须包含 #2 的 `V20261229120000`。
+
+从产品草稿详情点击“下一步：配置基金”，或访问 `/advisor/portfolio?productId=<产品ID>`。无参数时默认选本人的可编辑产品。入口权限仍为 `portfolio:edit`，列表读取复用 #2 的 `/api/products`（投顾同时具有 `product:edit`）。
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| GET `/api/portfolio/products/{id}` | 读取本人的当前配置、产品版本/状态、交集约束、送审校验结果。 |
+| GET `/api/portfolio/products/{id}/funds?q=代码或名称` | 只返回符合当前公司基金池、授权、准入、类别、风险及锁定期约束的样例基金；空 q 返回全部可选基金。 |
+| PUT `/api/portfolio/products/{id}` | 保存本人的草稿或已驳回产品。请求携带产品版本，成功后该版本加一；与 #2 共用版本号。 |
+| POST `/api/portfolio/products/{id}/validate` | 校验请求里的配置是否满足送审条件；不保存、不送审、不改变产品状态。 |
+
+PUT 和 validate 的请求示例（比例单位为百分数，使用十进制字符串）：
+
+```json
+{"version":1,"funds":[{"code":"010201","weight":"15.00"},{"code":"010202","weight":"15.00"},{"code":"010203","weight":"15.00"}],"concentrationNote":""}
+```
+
+现金完全由服务端重算，示例得到 `cashWeight: "55.00"`。基金名、类别也从基金池读取，不接受客户端提供的身份、现金或基金描述。比例大于 0%，至多两位小数，合计不超过 100%；重复基金、已出库、未授权、资料不完整或不符合产品约束的基金均拒绝。
+
+约束取策略与产品模板的交集（更高下限、更低上限、共同类别），基金风险上限同时受产品拟报等级限制。数量、单只比例与现金范围由 `portfolio_allocation_rule`、`portfolio_rule_category` 配置；本地样例默认现金允许 0%–100%。例如将某模板 `max_cash` 设为 `30.00` 后，三只各 15% 的配置会被拒绝。准入样例字段 `admission_ready` 汇总表示基金结构、风险标识、后台/TA 档案资料完整可用，`lock_days` 不能超过策略与模板允许的锁定期。样例数据均为本地模拟，不代表真实基金或实际持仓。
+
+草稿允许重置为零只基金、100% 现金；非空草稿校验准入、单只比例、数量上限和现金范围，送审额外校验基金数量下限。非货币、非指数基金目标比例超过 20% 会预警，草稿可暂缺集中度说明，送审要求补齐说明。目标权重不替代实际客户/策略持仓集中度核查。
+
+validate 返回 `valid`、`totalWeight`、`cashWeight`、`errors` 和 `warnings`。每个问题包含稳定的 `code`、`field` 和中文 `message`。非法保存返回 HTTP 400 / `INVALID_ALLOCATION`，`data` 带同一校验结构；版本过期或状态锁定返回 409；他人产品返回 404。任一失败均不覆盖原配置。前端显示实时校验，后端独立复核。
+
+### #2 / #4 / #5 的服务接法
+
+- #2 创建和导入通过 `PortfolioService.initializeConfiguration(productId, funds)` 初始化配置，共用准入、比例及持久化规则，调用必须处于产品创建事务中。修改导入草稿不改变样例源。
+- #4 送审和终审时，在自己的事务中调用 `PortfolioService.validateForSubmission(productId, expectedVersion)`；校验不通过抛出业务异常。随后必须用相同产品版本及预期状态做条件更新，锁定送审版本，保存审核快照。#3 不负责审批状态流转。
+- #4 / #5 可在可信服务内部调用 `readConfiguration(productId, expectedVersion)` 获取成分和现金。该服务不做调用者身份判断，调用方必须先校验权限、产品范围、审核或发布状态；没有对客户公开该内部接口。#5 只披露获准发布的版本，不能披露内部集中度说明，也不能把目标配置当实际持仓。
+
+### 验证
+
+前端 `npm test` 与后端 `mvnw test` 共用 `backend/src/test/resources/allocation-cases.json` 的 28 个验收场景，确保两端比例和约束校验一致。后端配置 README 中的 `TEST_MYSQL_*` 后还会运行真实 MySQL 权限、保存、失败不覆盖、版本、导入及并发测试。
+
+启动 demo 前后端后，在 `frontend` 运行：
+
+```powershell
+$env:PW_BASE_URL = 'http://127.0.0.1:5173'
+npm run test:e2e -- portfolio.e2e.ts
+```
+
+浏览器用例在独立的 demo 库中运行，会创建验收草稿；覆盖搜索、三只各 15%、保存后刷新、非法输入、旧版本冲突、重置及送审检查。沿用项目配置验证 1440/768/390/360 像素及减少动态效果模式。

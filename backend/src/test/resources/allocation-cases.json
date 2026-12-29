@@ -1,0 +1,40 @@
+{
+  "rules": {"minCount":1,"maxCount":5,"minWeight":"0.01","maxWeight":"100.00","minCash":"0.00","maxCash":"100.00","maxRisk":3,"maxLockDays":0,"categories":["权益类","债券类","货币类"]},
+  "pool": [
+    {"code":"010201","name":"远山宽基指数","category":"权益类","riskLevel":3,"indexFund":true,"enabled":true,"authorized":true,"admissionReady":true,"lockDays":0},
+    {"code":"010202","name":"星河红利指数","category":"权益类","riskLevel":3,"indexFund":true,"enabled":true,"authorized":true,"admissionReady":true,"lockDays":0},
+    {"code":"010203","name":"澄海利率债指数","category":"债券类","riskLevel":2,"indexFund":true,"enabled":true,"authorized":true,"admissionReady":true,"lockDays":0},
+    {"code":"010204","name":"云帆短债","category":"债券类","riskLevel":2,"indexFund":false,"enabled":true,"authorized":true,"admissionReady":true,"lockDays":0},
+    {"code":"010205","name":"朝露货币","category":"货币类","riskLevel":1,"indexFund":false,"enabled":true,"authorized":true,"admissionReady":true,"lockDays":0}
+  ],
+  "cases": [
+    {"name":"三只基金各15现金55","funds":[{"code":"010201","weight":"15"},{"code":"010202","weight":"15.00"},{"code":"010203","weight":"15"}],"cash":"55.00","total":"45.00","errors":[]},
+    {"name":"百分比精确到分","funds":[{"code":"010201","weight":"33.33"},{"code":"010202","weight":"33.33"},{"code":"010203","weight":"33.34"}],"cash":"0.00","total":"100.00","errors":[]},
+    {"name":"百分之一不丢精度","funds":[{"code":"010201","weight":"0.01"}],"cash":"99.99","total":"0.01","errors":[]},
+    {"name":"空白占位行忽略","funds":[{"code":"","weight":""},{"code":"010201","weight":"15"}],"cash":"85.00","total":"15.00","errors":[]},
+    {"name":"空配置可保存草稿","submission":false,"funds":[],"cash":"100.00","total":"0.00","errors":[]},
+    {"name":"空配置不可送审","funds":[],"cash":"100.00","total":"0.00","errors":["FUND_COUNT"]},
+    {"name":"拒绝重复基金","funds":[{"code":"010201","weight":"15"},{"code":"010201","weight":"15"}],"cash":"70.00","total":"30.00","errors":["DUPLICATE_FUND"]},
+    {"name":"拒绝池外基金","funds":[{"code":"999999","weight":"15"}],"cash":"85.00","total":"15.00","errors":["INELIGIBLE_FUND"]},
+    {"name":"拒绝零权重","funds":[{"code":"010201","weight":"0"}],"cash":"100.00","total":"0.00","errors":["INVALID_WEIGHT"]},
+    {"name":"拒绝负数","funds":[{"code":"010201","weight":"-1"}],"cash":null,"total":null,"errors":["INVALID_WEIGHT"]},
+    {"name":"拒绝多位小数","funds":[{"code":"010201","weight":"1.001"}],"cash":null,"total":null,"errors":["INVALID_WEIGHT"]},
+    {"name":"拒绝科学计数法","funds":[{"code":"010201","weight":"1e1"}],"cash":null,"total":null,"errors":["INVALID_WEIGHT"]},
+    {"name":"拒绝未填比例","funds":[{"code":"010201","weight":""}],"cash":null,"total":null,"errors":["INVALID_WEIGHT"]},
+    {"name":"拒绝未选基金","funds":[{"code":"","weight":"10"}],"cash":"90.00","total":"10.00","errors":["FUND_REQUIRED"]},
+    {"name":"拒绝合计超配","funds":[{"code":"010201","weight":"70"},{"code":"010202","weight":"40"}],"cash":"-10.00","total":"110.00","errors":["OVER_ALLOCATED","CASH_RANGE"]},
+    {"name":"现金上限30拒绝55","rules":{"maxCash":"30.00"},"funds":[{"code":"010201","weight":"15"},{"code":"010202","weight":"15"},{"code":"010203","weight":"15"}],"cash":"55.00","total":"45.00","errors":["CASH_RANGE"]},
+    {"name":"数量约束","rules":{"minCount":3},"funds":[{"code":"010201","weight":"15"}],"cash":"85.00","total":"15.00","errors":["FUND_COUNT"]},
+    {"name":"单只权重范围","rules":{"maxWeight":"30.00"},"funds":[{"code":"010201","weight":"31"}],"cash":"69.00","total":"31.00","errors":["WEIGHT_RANGE"]},
+    {"name":"类别限制","rules":{"categories":["债券类","货币类"]},"funds":[{"code":"010201","weight":"15"}],"cash":"85.00","total":"15.00","errors":["INELIGIBLE_FUND"]},
+    {"name":"风险限制","rules":{"maxRisk":2},"funds":[{"code":"010201","weight":"15"}],"cash":"85.00","total":"15.00","errors":["INELIGIBLE_FUND"]},
+    {"name":"数量范围无交集","rules":{"minCount":6,"maxCount":5},"funds":[],"cash":"100.00","total":"0.00","errors":["RULE_CONFLICT","FUND_COUNT"]},
+    {"name":"现金范围无交集","rules":{"minCash":"60.00","maxCash":"30.00"},"funds":[],"cash":"100.00","total":"0.00","errors":["RULE_CONFLICT","FUND_COUNT","CASH_RANGE"]},
+    {"name":"数量比例无法同时满足","rules":{"minCount":3,"minWeight":"40.00"},"funds":[],"cash":"100.00","total":"0.00","errors":["RULE_CONFLICT","FUND_COUNT"]},
+    {"name":"非指数超过20需说明","funds":[{"code":"010204","weight":"21"}],"cash":"79.00","total":"21.00","errors":["CONCENTRATION_NOTE_REQUIRED"],"warnings":["CONCENTRATION_WARNING"]},
+    {"name":"集中度说明后可送审","note":"按策略配置短债，后续交易复核实际持仓。","funds":[{"code":"010204","weight":"21"}],"cash":"79.00","total":"21.00","errors":[],"warnings":["CONCENTRATION_WARNING"]},
+    {"name":"集中度说明可草稿暂缺","submission":false,"funds":[{"code":"010204","weight":"21"}],"cash":"79.00","total":"21.00","errors":[],"warnings":["CONCENTRATION_WARNING"]},
+    {"name":"恰好20不预警","funds":[{"code":"010204","weight":"20"}],"cash":"80.00","total":"20.00","errors":[]},
+    {"name":"货币基金豁免目标预警","funds":[{"code":"010205","weight":"100"}],"cash":"0.00","total":"100.00","errors":[]}
+  ]
+}

@@ -1,7 +1,8 @@
 package edu.neu.portfolio.product;
 
 import edu.neu.portfolio.identity.CurrentUser;
-import java.math.BigDecimal;
+import edu.neu.portfolio.allocation.PortfolioService;
+import edu.neu.portfolio.allocation.AllocationDtos.Allocation;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -14,10 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 class ProductService {
     private final ProductRepository products;
     private final ProductCatalog catalog;
+    private final PortfolioService portfolios;
 
-    ProductService(ProductRepository products, ProductCatalog catalog) {
+    ProductService(ProductRepository products, ProductCatalog catalog, PortfolioService portfolios) {
         this.products = products;
         this.catalog = catalog;
+        this.portfolios = portfolios;
     }
 
     @Transactional(readOnly = true)
@@ -49,7 +52,7 @@ class ProductService {
                 user.id(), name, riskLevel, strategyCode, featureCode, "DRAFT", 1,
                 null, null, now, now);
         products.insert(row);
-        products.insertConfig(row.id(), ProductRules.HUNDRED, List.of(), now);
+        portfolios.initializeConfiguration(row.id(), List.of());
         return detail(row);
     }
 
@@ -85,7 +88,8 @@ class ProductService {
                 "DRAFT", 1, source.type(), source.code(), now, now);
         products.insert(row);
         var snapshot = catalog.snapshot(source);
-        products.insertConfig(row.id(), new BigDecimal(snapshot.cashWeight()), snapshot.funds(), now);
+        portfolios.initializeConfiguration(row.id(), snapshot.funds().stream()
+                .map(fund -> new Allocation(fund.code(), fund.weight())).toList());
         return detail(row);
     }
 
