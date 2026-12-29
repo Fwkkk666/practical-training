@@ -1,6 +1,7 @@
 package edu.neu.portfolio.review;
 
 import edu.neu.portfolio.allocation.AllocationDtos.Holding;
+import edu.neu.portfolio.product.ProductCatalog.InvestmentHorizon;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -18,9 +19,11 @@ import static edu.neu.portfolio.review.ReviewDtos.Snapshot;
 public class PublishedProducts {
     public record Terms(String minimum, String dailyLimit, String hours, String fee, String benchmark) {}
 
+    /** Legacy snapshots may lack suitability fields. Null means unknown, never an exemption. */
     public record Product(String productId, String code, String name, String riskLevel, int version,
                           Instant listedAt, String strategyCode, String strategyName, String featureCode,
-                          String featureName, String strategy, String feature, String manager, String warning,
+                          String featureName, InvestmentHorizon investmentHorizon, Boolean dualRecordingRequired,
+                          Boolean caRequired, String strategy, String feature, String manager, String warning,
                           Terms terms, List<Holding> funds, String cashWeight) {}
 
     private static final String VISIBLE = """
@@ -68,7 +71,8 @@ public class PublishedProducts {
     static Product product(String id, int version, Instant listedAt, Snapshot value) {
         var materials = value.materials();
         return new Product(id, value.code(), value.name(), value.riskLevel(), version, listedAt, value.strategyCode(),
-                value.strategyName(), value.featureCode(), value.featureName(), materials.strategy(), materials.feature(),
+                value.strategyName(), value.featureCode(), value.featureName(), value.investmentHorizon(),
+                value.dualRecordingRequired(), value.caRequired(), materials.strategy(), materials.feature(),
                 materials.manager(), materials.warning(), value.terms(), value.funds(), value.cashWeight());
     }
 }

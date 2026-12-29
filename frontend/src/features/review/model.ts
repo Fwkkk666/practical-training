@@ -1,6 +1,6 @@
 import { ApiError } from '../../api'
 import type { Holding } from '../portfolio/model'
-import { statusLabel } from '../product/model'
+import { statusLabel, type InvestmentHorizon } from '../product/model'
 
 export const materialFields = [
   ['feature', '组合特色', '说明组合特点与适用人群'],
@@ -20,6 +20,9 @@ export interface Snapshot {
   riskLevel: string
   strategyName: string
   featureName: string
+  investmentHorizon: InvestmentHorizon | null
+  dualRecordingRequired: boolean | null
+  caRequired: boolean | null
   materials: Materials
   terms: { minimum: string; dailyLimit: string; hours: string; fee: string; benchmark: string }
   funds: Holding[]

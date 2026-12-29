@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { riskLabel } from '../product/model'
+import { horizonLabel, requirementLabel, riskLabel } from '../product/model'
 import { hasOpeningRisk } from '../portfolio/model'
 import { materialFields, type Snapshot } from './model'
 
@@ -13,6 +13,9 @@ const amount = (value: string) => Number(value).toLocaleString('zh-CN', { minimu
       <div><dt>申报风险</dt><dd>{{ riskLabel(snapshot.riskLevel) }}</dd></div>
       <div><dt>投资策略</dt><dd>{{ snapshot.strategyName }}</dd></div>
       <div><dt>产品要素</dt><dd>{{ snapshot.featureName }}</dd></div>
+      <div><dt>投资期限</dt><dd>{{ horizonLabel(snapshot.investmentHorizon) }}</dd></div>
+      <div><dt>双录</dt><dd>{{ requirementLabel(snapshot.dualRecordingRequired) }}</dd></div>
+      <div><dt>CA 认证</dt><dd>{{ requirementLabel(snapshot.caRequired) }}</dd></div>
     </dl>
     <h3>目标配置 <small>{{ snapshot.funds.length }} 只基金</small></h3>
     <ul class="weights">
@@ -46,8 +49,7 @@ const amount = (value: string) => Number(value).toLocaleString('zh-CN', { minimu
 
 <style scoped>
 .snapshot { overflow-wrap: anywhere; font-size: .925rem; }
-.facts { display: flex; flex-wrap: wrap; gap: .8rem 2rem; margin: 0; padding: 1rem; background: #f1f7f5; border-radius: .65rem; }
-.facts > div { flex: 1 1 max-content; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem 1rem; margin: 0; padding: 1rem; background: #f1f7f5; border-radius: .65rem; }
 dt, small { color: var(--muted); font-size: .82rem; }
 dd { margin: 0; white-space: pre-wrap; }
 .facts dd { margin-top: .3rem; font-weight: 650; }
@@ -66,7 +68,7 @@ h3 small { margin-left: .4rem; font-weight: 400; }
 .materials > div { display: grid; gap: .75rem; grid-template-columns: 5.5rem minmax(0, 1fr); line-height: 1.6; }
 .materials dt { font-size: .9rem; }
 @media (max-width: 640px) {
-  .facts { gap: .75rem 1rem; }
+  .facts { gap: .75rem .5rem; padding: .75rem; }
   .weights li { gap: .6rem; grid-template-columns: minmax(0, 1fr) 15% 4.5rem; }
   .weights small { display: block; margin: .2rem 0 0; font-size: .74rem; }
   .materials > div { gap: .4rem; grid-template-columns: 4.7rem minmax(0, 1fr); }

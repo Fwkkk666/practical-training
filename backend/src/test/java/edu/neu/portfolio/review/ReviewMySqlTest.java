@@ -67,6 +67,54 @@ class ReviewMySqlTest {
     private static final Map<String, Object> FINAL = Map.of("version", 3, "decision", "APPROVE", "riskLevel", "R3");
 
     @Test
+    void suitabilityFollowsTheSubmittedTemplateAcrossRoundsAndPublishedQueries() throws Exception {
+        var id = draft();
+        var records = "/api/products/" + id + "/reviews";
+        var review = "/api/reviews/" + id;
+        var listings = "/api/market/listings";
+        var first = write(records, "advisor1", Map.of("version", 1, "materials", MATERIALS,
+                "investmentHorizon", "SHORT", "dualRecordingRequired", true, "caRequired", false), 200);
+        assertRequirements(first.at("/rounds/0/snapshot"), "MEDIUM", false, true);
+        write(review + "/initial", "ops1", Map.of("version", 2, "decision", "REJECT", "reason", "调整模板"), 200);
+        update("/api/products/" + id, Map.of("name", "调整后的均衡组合", "strategyCode", "BALANCED",
+                "featureCode", "AGGRESSIVE", "riskLevel", "R3", "version", 3), 200);
+        var second = submit(id, 4);
+        assertRequirements(second.at("/rounds/0/snapshot"), "MEDIUM", false, true);
+        assertRequirements(second.at("/rounds/1/snapshot"), "LONG", true, true);
+        write(review + "/initial", "ops1", Map.of("version", 5, "decision", "APPROVE"), 200);
+        write(review + "/final", "committee1",
+                Map.of("version", 6, "decision", "APPROVE", "riskLevel", "R3"), 200);
+        var visible = read(listings + "/" + id + "?version=7", "customer1", 200);
+        assertRequirements(visible, "LONG", true, true);
+        assertTrue(read(listings, "customer1", 200).findParents("productId").contains(visible));
+        assertRequirements(json.valueToTree(published.requireCurrent(id, 7)), "LONG", true, true);
+    }
+
+    @Test
+    void historicalListingsKeepUnknownRequirementsInsteadOfInheritingTodaysTemplate() throws Exception {
+        var id = pendingFinal();
+        write("/api/reviews/" + id + "/final", "committee1", FINAL, 200);
+        jdbc.update("""
+                UPDATE review_round
+                   SET snapshot = JSON_REMOVE(snapshot, '$.investmentHorizon', '$.dualRecordingRequired', '$.caRequired')
+                 WHERE product_id = ?
+                """, id);
+        var legacy = read("/api/products/" + id + "/reviews", "advisor1", 200).at("/rounds/0/snapshot");
+        var visible = read("/api/market/listings/" + id, "customer1", 200);
+        for (var key : List.of("investmentHorizon", "dualRecordingRequired", "caRequired")) {
+            assertTrue(legacy.path(key).isNull(), key);
+            assertTrue(visible.path(key).isNull(), key);
+        }
+        assertEquals("BALANCED", visible.path("featureCode").asText());
+    }
+
+    private void assertRequirements(JsonNode data, String horizon, boolean recording, boolean ca) {
+        assertEquals(horizon, data.path("investmentHorizon").textValue());
+        assertEquals(json.valueToTree(recording), data.path("dualRecordingRequired"));
+        assertEquals(json.valueToTree(ca), data.path("caRequired"));
+    }
+
+    @Test
     void rejectionEditResubmissionAndTwoApprovalsPreserveBothSnapshots() throws Exception {
         var id = draft();
         var product = "/api/products/" + id;

@@ -16,7 +16,8 @@ final class ProductDtos {
     record StrategyOption(String code, String name, String riskLevel,
                           String featureCode, String featureName) {}
 
-    record FeatureOption(String code, String name) {}
+    record FeatureOption(String code, String name, ProductCatalog.InvestmentHorizon investmentHorizon,
+                         boolean dualRecordingRequired, boolean caRequired) {}
 
     record ImportOption(String type, String code, String name, String riskLevel,
                         String strategyCode, String strategyName,

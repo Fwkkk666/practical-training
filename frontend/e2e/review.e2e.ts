@@ -47,6 +47,7 @@ test('advisor revises a rejected snapshot, ops and committee approve the new ver
     await page.goto(`/advisor/portfolio?productId=${id}`)
     await page.getByRole('link', { name: /填写送审材料/ }).click()
     await expect(page.getByRole('heading', { name: '送审材料' })).toBeVisible()
+    await expect(page.getByText('投资期限为中期，无需双录，需要 CA 认证。')).toBeVisible()
     await page.getByLabel('组合特色').fill(materials.feature)
     await page.getByLabel('策略说明').fill(materials.strategy)
     await page.getByLabel('风险提示').fill(materials.warning)
@@ -84,6 +85,10 @@ test('advisor revises a rejected snapshot, ops and committee approve the new ver
     await expect(page.getByRole('status')).toContainText('初审通过')
 
     await openReview(page, 'committee1', code)
+    const facts = page.getByRole('region', { name: '送审快照', exact: true }).locator('dl.facts')
+    await expect(facts.getByText('中期', { exact: true })).toBeVisible()
+    await expect(facts.locator('div').filter({ hasText: '双录' })).toContainText('无需')
+    await expect(facts.locator('div').filter({ hasText: 'CA 认证' })).toContainText('需要')
     await page.getByRole('button', { name: '终审通过并上架' }).click()
     await expect(page.getByRole('alert')).toContainText('请选择会签风险等级')
     await page.getByLabel('会签风险等级').selectOption('R4')
@@ -105,7 +110,10 @@ test('advisor revises a rejected snapshot, ops and committee approve the new ver
     const result = await page.request.get(listing)
     expect(result.status()).toBe(200)
     const product = (await result.json()).data
-    expect(product).toMatchObject({ code, name: '远山均衡精选组合', version: 7, cashWeight: '5.00' })
+    expect(product).toMatchObject({
+      code, name: '远山均衡精选组合', version: 7, cashWeight: '5.00',
+      investmentHorizon: 'MEDIUM', dualRecordingRequired: false, caRequired: true,
+    })
     expect(JSON.stringify(product)).not.toContain(materials.rationale)
     expect((await page.request.get(`${listing}?version=1`)).status()).toBe(404)
     expect(failures).toEqual([])

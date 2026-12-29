@@ -7,7 +7,7 @@ import type { Detail } from '../review/model'
 import { productsApi } from './api'
 import {
   type Catalog, type ImportOption, type ProductDetail, type ProductForm, type ProductSummary,
-  importTypeLabel, isEditable, nameLength, normalizeProductForm, riskLabel, riskLevels,
+  horizonLabel, importTypeLabel, isEditable, nameLength, normalizeProductForm, requirementLabel, riskLabel, riskLevels,
   statusLabel, validateProductForm,
 } from './model'
 
@@ -22,6 +22,7 @@ const importingCode = ref('')
 const error = ref('')
 const notice = ref('')
 const form = reactive<ProductForm>({ name: '', riskLevel: 'R3', strategyCode: '', featureCode: '' })
+const feature = computed(() => catalog.value?.features.find(item => item.code === form.featureCode))
 
 const canEdit = computed(() => mode.value === 'create' || (mode.value === 'edit' && !!selected.value && isEditable(selected.value.status)))
 const dirty = computed(() => !!selected.value && (Object.keys(form) as (keyof ProductForm)[])
@@ -288,6 +289,9 @@ onMounted(async () => {
               </option>
             </select>
 
+            <p v-if="canEdit && feature" class="product-muted" aria-live="polite">
+              投资期限为{{ horizonLabel(feature.investmentHorizon) }}，{{ requirementLabel(feature.dualRecordingRequired) }}双录，{{ requirementLabel(feature.caRequired) }} CA 认证。
+            </p>
             <div v-if="selected" class="product-version">
               <span>内部 ID：{{ selected.id }}</span>
               <span>版本：{{ selected.version }}</span>

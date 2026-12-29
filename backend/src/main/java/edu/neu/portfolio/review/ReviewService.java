@@ -59,8 +59,10 @@ class ReviewService {
         if (product.version() != request.version()
                 || !("DRAFT".equals(product.status()) || "REJECTED".equals(product.status()))) throw conflict();
         var config = portfolios.configurationForSubmission(id, request.version());
+        var feature = catalog.feature(product.feature()).orElseThrow(ReviewService::badRequest);
         var snapshot = new Snapshot(product.code(), product.name(), product.risk(), product.strategy(),
-                catalog.strategyName(product.strategy()), product.feature(), catalog.featureName(product.feature()),
+                catalog.strategyName(product.strategy()), feature.code(), feature.name(),
+                feature.investmentHorizon(), feature.dualRecordingRequired(), feature.caRequired(),
                 request.materials(), ListingService.TRAINING_TERMS, config.funds(), config.cashWeight(), config.concentrationNote());
         reviews.advance(product, "PENDING_INITIAL");
         reviews.submit(product, snapshot);

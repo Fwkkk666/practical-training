@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import edu.neu.portfolio.allocation.AllocationDtos.Holding;
+import edu.neu.portfolio.product.ProductCatalog.InvestmentHorizon;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -66,8 +67,10 @@ final class ReviewDtos {
     record ListingRequest(@Min(1) @JsonDeserialize(using = Version.class) int version,
                           @Size(max = 500) String reason) {}
 
+    // A missing value in a historical snapshot must remain unknown, never default to "not required".
     record Snapshot(String code, String name, String riskLevel, String strategyCode, String strategyName,
-                    String featureCode, String featureName, Materials materials, PublishedProducts.Terms terms,
+                    String featureCode, String featureName, InvestmentHorizon investmentHorizon,
+                    Boolean dualRecordingRequired, Boolean caRequired, Materials materials, PublishedProducts.Terms terms,
                     List<Holding> funds, String cashWeight, String concentrationNote) {}
 
     record Review(String reviewer, Instant at, Decision decision, String reason, String riskLevel) {}

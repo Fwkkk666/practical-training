@@ -23,6 +23,22 @@
 | 重试同步、停售、下架 | `POST /api/reviews/{id}/retry`、`/stop`、`/delist` | 运营重试或停售，投委会下架。停售、下架必填 `reason` |
 | 客户查询 | `GET /api/market/listings`、`GET /api/market/listings/{id}?version=7` | 仅返回已同步、已发布且可售的获批快照。版本参数可省略。结果不含评级依据、集中度说明或审核记录 |
 
+## 产品适当性字段
+
+投顾在 `GET /api/products/catalog` 的 `features[]` 查看各模板的签约要求。后端送审时根据已保存的 `featureCode` 读取这三项，写入 `rounds[].snapshot`。客户端不能在送审请求里覆盖它们。驳回后改选模板只影响新一轮。
+
+以下为本地实训配置，投资期限指组合整体的期限，与单只基金的锁定期分别记录。
+
+| 产品特征模板 | `investmentHorizon` 投资期限 | `dualRecordingRequired` 要求双录 | `caRequired` 要求 CA 认证 |
+| --- | --- | --- | --- |
+| 稳健 `STABLE` | `SHORT` 短期 | `false` | `false` |
+| 均衡 `BALANCED` | `MEDIUM` 中期 | `false` | `true` |
+| 进取 `AGGRESSIVE` | `LONG` 长期 | `true` | `true` |
+
+已发布列表、详情及 `PublishedProducts.requireCurrent(id, version)` 均在 `Product` 顶层返回获批快照中的同名字段。Java 期限类型为 `ProductCatalog.InvestmentHorizon`。两个布尔值仅描述产品的要求，客户是否完成双录和 CA 认证由 #6 分别核验。
+
+升级前的快照缺少这些信息时，接口返回 `null`，历史页显示“未记录”。保留原快照，不用今天的模板追溯填充。#6 须区分未知与显式的 `false`，不能据此豁免核验。
+
 ## 与专区及签约模块联调
 
 - #5 可调用 `PublishedProducts.list()` 或 `get(id, version)`。同一应用安装了 #5 的 `MarketService` 及对应迁移时，新发布、停售和下架会在同一事务更新专区表。后装模块时需单独核对历史数据，适配器只处理新事件。

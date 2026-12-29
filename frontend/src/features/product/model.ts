@@ -16,9 +16,24 @@ export interface StrategyOption {
   featureName: string
 }
 
+export type InvestmentHorizon = 'SHORT' | 'MEDIUM' | 'LONG'
+
+const horizons: Record<InvestmentHorizon, string> = { SHORT: '短期', MEDIUM: '中期', LONG: '长期' }
+
+export function horizonLabel(value: InvestmentHorizon | null): string {
+  return value ? horizons[value] : '未记录'
+}
+
+export function requirementLabel(value: boolean | null): string {
+  return value == null ? '未记录' : value ? '需要' : '无需'
+}
+
 export interface FeatureOption {
   code: string
   name: string
+  investmentHorizon: InvestmentHorizon
+  dualRecordingRequired: boolean
+  caRequired: boolean
 }
 
 export interface ImportOption {
