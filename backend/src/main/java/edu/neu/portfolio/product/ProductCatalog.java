@@ -12,7 +12,7 @@ import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 @Component
-class ProductCatalog {
+public class ProductCatalog {
     record Fund(String code, String name, String category) {}
 
     record FundWeight(String code, BigDecimal weight) {}
@@ -20,7 +20,10 @@ class ProductCatalog {
     record Strategy(String code, String name, String riskLevel,
                     String featureCode, List<FundWeight> weights) {}
 
-    record Feature(String code, String name) {}
+    public enum InvestmentHorizon { SHORT, MEDIUM, LONG }
+
+    public record Feature(String code, String name, InvestmentHorizon investmentHorizon,
+                          boolean dualRecordingRequired, boolean caRequired) {}
 
     record ImportSource(String type, String code, String name,
                         String strategyCode, List<FundWeight> weights) {}
@@ -34,10 +37,11 @@ class ProductCatalog {
             new Fund("010204", "云帆短债", "债券类"),
             new Fund("010205", "朝露货币", "货币类"));
 
+    // Training templates. Suitability requirements are independent of risk scores and individual fund lockups.
     static final List<Feature> FEATURES = List.of(
-            new Feature("STABLE", "稳健配置模板"),
-            new Feature("BALANCED", "均衡配置模板"),
-            new Feature("AGGRESSIVE", "进取配置模板"));
+            new Feature("STABLE", "稳健配置模板", InvestmentHorizon.SHORT, false, false),
+            new Feature("BALANCED", "均衡配置模板", InvestmentHorizon.MEDIUM, false, true),
+            new Feature("AGGRESSIVE", "进取配置模板", InvestmentHorizon.LONG, true, true));
 
     static final List<Strategy> STRATEGIES = List.of(
             new Strategy("BALANCED", "远山均衡策略", "R3", "BALANCED", weights(25, 15, 30, 15, 10)),
@@ -99,7 +103,9 @@ class ProductCatalog {
             }
         }
         for (var feature : FEATURES) {
-            if (feature.name().isBlank()) throw new IllegalStateException("Incomplete feature sample " + feature.code());
+            if (feature.name().isBlank() || feature.investmentHorizon() == null) {
+                throw new IllegalStateException("Incomplete feature sample " + feature.code());
+            }
         }
         for (var strategy : STRATEGIES) {
             if (!ProductRules.RISK_LEVELS.contains(strategy.riskLevel())) {
@@ -158,7 +164,8 @@ class ProductCatalog {
                         strategy.riskLevel(), strategy.featureCode(), featureName(strategy.featureCode())))
                 .toList();
         var featureOptions = FEATURES.stream()
-                .map(feature -> new ProductDtos.FeatureOption(feature.code(), feature.name()))
+                .map(feature -> new ProductDtos.FeatureOption(feature.code(), feature.name(),
+                        feature.investmentHorizon(), feature.dualRecordingRequired(), feature.caRequired()))
                 .toList();
         var importOptions = IMPORT_SOURCES.stream().map(source -> {
             var strategy = strategies.get(source.strategyCode());
@@ -175,7 +182,7 @@ class ProductCatalog {
         return Optional.ofNullable(strategies.get(code));
     }
 
-    Optional<Feature> feature(String code) {
+    public Optional<Feature> feature(String code) {
         return Optional.ofNullable(features.get(code));
     }
 
@@ -183,11 +190,11 @@ class ProductCatalog {
         return Optional.ofNullable(sources.get(type + ":" + code));
     }
 
-    String strategyName(String code) {
+    public String strategyName(String code) {
         return Optional.ofNullable(strategies.get(code)).map(Strategy::name).orElse(code);
     }
 
-    String featureName(String code) {
+    public String featureName(String code) {
         return Optional.ofNullable(features.get(code)).map(Feature::name).orElse(code);
     }
 

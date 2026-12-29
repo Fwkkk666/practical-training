@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  horizonLabel,
   importTypeLabel,
   isEditable,
   nameLength,
+  requirementLabel,
   riskLabel,
   statusLabel,
   validateName,
@@ -10,6 +12,16 @@ import {
 } from './model'
 
 describe('product draft rules', () => {
+  it('distinguishes legacy unknown values from explicit template requirements', () => {
+    expect(horizonLabel('SHORT')).toBe('短期')
+    expect(horizonLabel('MEDIUM')).toBe('中期')
+    expect(horizonLabel('LONG')).toBe('长期')
+    expect(horizonLabel(null)).toBe('未记录')
+    expect(requirementLabel(null)).toBe('未记录')
+    expect(requirementLabel(false)).toBe('无需')
+    expect(requirementLabel(true)).toBe('需要')
+  })
+
   it('labels risk, status and import types from the requirements', () => {
     expect(riskLabel('R3')).toBe('R3 中风险')
     expect(statusLabel('PENDING_INITIAL')).toBe('运营初审')

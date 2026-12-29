@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ApiError } from '../../api'
+import AdvisorReview from '../review/AdvisorReview.vue'
+import type { Detail } from '../review/model'
 import { productsApi } from './api'
 import {
   type Catalog, type ImportOption, type ProductDetail, type ProductForm, type ProductSummary,
-  importTypeLabel, isEditable, nameLength, normalizeProductForm, riskLabel, riskLevels,
+  horizonLabel, importTypeLabel, isEditable, nameLength, normalizeProductForm, requirementLabel, riskLabel, riskLevels,
   statusLabel, validateProductForm,
 } from './model'
 
+const route = useRoute()
 const catalog = ref<Catalog | null>(null)
 const products = ref<ProductSummary[]>([])
 const selected = ref<ProductDetail | null>(null)
@@ -18,8 +22,11 @@ const importingCode = ref('')
 const error = ref('')
 const notice = ref('')
 const form = reactive<ProductForm>({ name: '', riskLevel: 'R3', strategyCode: '', featureCode: '' })
+const feature = computed(() => catalog.value?.features.find(item => item.code === form.featureCode))
 
 const canEdit = computed(() => mode.value === 'create' || (mode.value === 'edit' && !!selected.value && isEditable(selected.value.status)))
+const dirty = computed(() => !!selected.value && (Object.keys(form) as (keyof ProductForm)[])
+  .some(key => form[key] !== selected.value?.[key]))
 const importGroups = ['STRATEGY', 'FOF']
 
 function messageOf(failure: unknown): string {
@@ -57,6 +64,12 @@ function applySaved(saved: ProductDetail) {
   products.value = [saved, ...products.value.filter(item => item.id !== saved.id)]
 }
 
+function submitted(detail: Detail) {
+  if (selected.value?.id !== detail.productId) return
+  applySaved({ ...selected.value, version: detail.version, status: detail.status })
+  notice.value = '送审成功，等待运营初审'
+}
+
 async function openProduct(id: string) {
   if (busy.value) return
   busy.value = true
@@ -64,6 +77,7 @@ async function openProduct(id: string) {
   try {
     const detail = await productsApi.get(id)
     selected.value = detail
+    products.value = products.value.map(item => item.id === id ? detail : item)
     fillForm(detail)
     mode.value = 'edit'
   } catch (failure) {
@@ -155,7 +169,9 @@ onMounted(async () => {
     const [loadedCatalog, list] = await Promise.all([productsApi.catalog(), productsApi.list()])
     catalog.value = loadedCatalog
     products.value = list
-    if (list.length) await openProduct(list[0]!.id)
+    const requested = route.query.productId
+    if (typeof requested === 'string' && requested) await openProduct(requested)
+    else if (list.length) await openProduct(list[0]!.id)
   } catch (failure) {
     error.value = messageOf(failure)
   } finally {
@@ -273,6 +289,9 @@ onMounted(async () => {
               </option>
             </select>
 
+            <p v-if="canEdit && feature" class="product-muted" aria-live="polite">
+              投资期限为{{ horizonLabel(feature.investmentHorizon) }}，{{ requirementLabel(feature.dualRecordingRequired) }}双录，{{ requirementLabel(feature.caRequired) }} CA 认证。
+            </p>
             <div v-if="selected" class="product-version">
               <span>内部 ID：{{ selected.id }}</span>
               <span>版本：{{ selected.version }}</span>
@@ -287,8 +306,8 @@ onMounted(async () => {
             </div>
           </form>
 
-          <section v-if="selected" class="product-config" aria-label="初始基金配置">
-            <h3>初始基金配置</h3>
+          <section v-if="selected" class="product-config" aria-label="已保存的基金配置">
+            <h3>已保存的基金配置</h3>
             <RouterLink :to="{ name: 'portfolio', query: { productId: selected.id } }">
               {{ canEdit ? '下一步：配置基金 →' : '查看基金配置 →' }}
             </RouterLink>
@@ -305,6 +324,8 @@ onMounted(async () => {
               <p class="config-cash">现金比例 <strong>{{ selected.cashWeight }}%</strong></p>
             </template>
           </section>
+          <AdvisorReview v-if="selected" :key="selected.id" :product="selected" :dirty="dirty" :busy="busy"
+            @submitted="submitted" @submitting="busy = $event" @reload="openProduct(selected.id)" />
         </template>
 
         <div v-else class="product-empty">
@@ -396,6 +417,8 @@ onMounted(async () => {
   margin: 0;
   display: grid;
   gap: 0.5rem;
+  max-height: 65vh;
+  overflow-y: auto;
 }
 .product-list-item {
   width: 100%;
@@ -627,6 +650,7 @@ onMounted(async () => {
   }
   .product-list {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    max-height: 16rem;
   }
 }
 @media (max-width: 560px) {

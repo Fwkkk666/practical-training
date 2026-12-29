@@ -30,6 +30,15 @@ class ProductCatalogTest {
     }
 
     @Test
+    void exposesSeparateHorizonRecordingAndCertificateRequirements() {
+        assertEquals(List.of(
+                new ProductDtos.FeatureOption("STABLE", "稳健配置模板", ProductCatalog.InvestmentHorizon.SHORT, false, false),
+                new ProductDtos.FeatureOption("BALANCED", "均衡配置模板", ProductCatalog.InvestmentHorizon.MEDIUM, false, true),
+                new ProductDtos.FeatureOption("AGGRESSIVE", "进取配置模板", ProductCatalog.InvestmentHorizon.LONG, true, true)
+        ), catalog.options().features());
+    }
+
+    @Test
     void computesExactCashAndOmitsZeroWeightFunds() {
         var options = catalog.options();
         for (var source : options.importSources()) {
