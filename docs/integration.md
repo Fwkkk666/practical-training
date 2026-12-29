@@ -87,7 +87,7 @@ validate 返回 `valid`、`totalWeight`、`cashWeight`、`errors` 和 `warnings`
 ### #2 / #4 / #5 的服务接法
 
 - #2 创建和导入通过 `PortfolioService.initializeConfiguration(productId, funds)` 初始化配置，共用准入、比例及持久化规则，调用必须处于产品创建事务中。修改导入草稿不改变样例源。
-- #4 送审和终审时，在自己的事务中调用 `PortfolioService.validateForSubmission(productId, expectedVersion)`；校验不通过抛出业务异常。随后必须用相同产品版本及预期状态做条件更新，锁定送审版本，保存审核快照。#3 不负责审批状态流转。
+- #4 送审事务调用 `PortfolioService.configurationForSubmission` 取得通过校验的配置，与 `validateForSubmission` 共用规则。终审调用 `recheckForApproval` 复检并比对送审成分，业务驳回与审核记录一起提交。详见[审核及发布接口](review.md)。
 - #4 / #5 可在可信服务内部调用 `readConfiguration(productId, expectedVersion)` 获取成分和现金。该服务不做调用者身份判断，调用方必须先校验权限、产品范围、审核或发布状态；没有对客户公开该内部接口。#5 只披露获准发布的版本，不能披露内部集中度说明，也不能把目标配置当实际持仓。
 
 ### 验证

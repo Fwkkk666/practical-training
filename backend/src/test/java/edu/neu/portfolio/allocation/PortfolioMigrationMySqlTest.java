@@ -18,7 +18,9 @@ class PortfolioMigrationMySqlTest {
         var jdbc = jdbc(url);
         requireEmpty(jdbc);
         migrations(url).load().migrate();
-        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE", Integer.class));
+        var versions = jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = TRUE", String.class);
+        assertTrue(versions.containsAll(List.of("20261222090000", "20261229120000", "20261229130000",
+                "20261229140000", "20261229150004")), "Missing product, allocation or review migration");
         assertKnownSamples(jdbc);
         jdbc.update("INSERT INTO fund_pool(code,name,category) VALUES('099999','默认资料验收','债券类')");
         assertBlocked(jdbc, "099999");

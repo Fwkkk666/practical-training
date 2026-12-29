@@ -174,7 +174,7 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.prevent
   <section class="module portfolio-workspace" :aria-busy="busy">
     <header class="portfolio-heading">
       <div><span class="step-label">产品创建 · 第二步</span><h1>基金配置</h1><p>从可选基金池构建组合，现金比例随目标权重自动计算。</p></div>
-      <RouterLink class="quiet-button" to="/advisor/products">产品草稿</RouterLink>
+      <RouterLink class="quiet-button" :to="{ name: 'products', query: { productId: selectedId || undefined } }">产品草稿</RouterLink>
     </header>
 
     <div class="portfolio-product-bar">
@@ -283,6 +283,10 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.prevent
             <button class="primary-button" :disabled="!editable || busy || stale || !dirty || !local?.valid" @click="save">{{ saving ? '保存中…' : '保存配置' }}</button>
           </footer>
           <p class="small-text">重置后可保存空草稿；送审前至少配置一只基金，并满足全部约束。校验按钮只检查当前配置。</p>
+          <RouterLink v-if="editable && !busy && !dirty && !stale && config.validation.valid"
+            :to="{ name: 'products', query: { productId: config.productId }, hash: '#submission' }">
+            返回产品草稿，填写送审材料 →
+          </RouterLink>
         </section>
       </div>
     </template>

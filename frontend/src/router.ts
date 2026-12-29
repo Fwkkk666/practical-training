@@ -1,4 +1,5 @@
 import type { Pinia } from 'pinia'
+import type { Component } from 'vue'
 import { createRouter, createWebHistory, type Router } from 'vue-router'
 import { allows, modules } from './features/modules'
 import { useSession } from './features/session/store'
@@ -7,6 +8,7 @@ import LoginPage from './features/session/LoginPage.vue'
 import ModulePage from './features/ModulePage.vue'
 import ProductWorkspace from './features/product/ProductWorkspace.vue'
 import PortfolioWorkspace from './features/portfolio/PortfolioWorkspace.vue'
+import ReviewWorkspace from './features/review/ReviewWorkspace.vue'
 import StatusPage from './features/StatusPage.vue'
 
 declare module 'vue-router' {
@@ -17,20 +19,19 @@ declare module 'vue-router' {
 }
 
 export function createAppRouter(pinia: Pinia) {
+  const pages: Partial<Record<typeof modules[number]['name'], Component>> = {
+    products: ProductWorkspace, portfolio: PortfolioWorkspace, review: ReviewWorkspace,
+  }
   const router = createRouter({
     history: createWebHistory(),
     routes: [
       { path: '/', name: 'home', component: HomePage, meta: { protected: true } },
       { path: '/login', name: 'login', component: LoginPage },
-      ...modules.map(item => item.name === 'products' || item.name === 'portfolio'
-        ? {
-            path: item.path, name: item.name, component: item.name === 'products' ? ProductWorkspace : PortfolioWorkspace,
-            meta: { protected: true, grants: item.grants },
-          }
-        : {
-            path: item.path, name: item.name, component: ModulePage, props: { item },
-            meta: { protected: true, grants: item.grants },
-          }),
+      ...modules.map(item => ({
+        path: item.path, name: item.name, component: pages[item.name] ?? ModulePage,
+        props: pages[item.name] ? false : { item },
+        meta: { protected: true, grants: item.grants },
+      })),
       { path: '/403', name: 'forbidden', component: StatusPage,
         props: { title: '没有访问权限' }, meta: { protected: true } },
       { path: '/:rest(.*)*', name: 'not-found', component: StatusPage, props: { title: '页面不存在' } },

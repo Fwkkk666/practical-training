@@ -12,7 +12,7 @@ import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 @Component
-class ProductCatalog {
+public class ProductCatalog {
     record Fund(String code, String name, String category) {}
 
     record FundWeight(String code, BigDecimal weight) {}
@@ -183,11 +183,11 @@ class ProductCatalog {
         return Optional.ofNullable(sources.get(type + ":" + code));
     }
 
-    String strategyName(String code) {
+    public String strategyName(String code) {
         return Optional.ofNullable(strategies.get(code)).map(Strategy::name).orElse(code);
     }
 
-    String featureName(String code) {
+    public String featureName(String code) {
         return Optional.ofNullable(features.get(code)).map(Feature::name).orElse(code);
     }
 

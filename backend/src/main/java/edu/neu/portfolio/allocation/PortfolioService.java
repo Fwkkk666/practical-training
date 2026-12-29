@@ -91,9 +91,33 @@ public class PortfolioService {
 
     @Transactional(readOnly = true)
     public Validation validateForSubmission(String productId, int expectedVersion) {
+        return configurationForSubmission(productId, expectedVersion).validation();
+    }
+
+    /** Return exactly the configuration that passed the submission checks. */
+    @Transactional(readOnly = true)
+    public Configuration configurationForSubmission(String productId, int expectedVersion) {
         var config = readConfiguration(productId, expectedVersion);
         requireValid(config.validation());
-        return config.validation();
+        return config;
+    }
+
+    /** Business failures at final review must be recorded, not mark the caller's transaction rollback-only. */
+    @Transactional(readOnly = true)
+    public Validation recheckForApproval(String productId, int expectedVersion, List<Holding> submittedFunds) {
+        try {
+            var current = configurationForSubmission(productId, expectedVersion);
+            if (!current.funds().equals(submittedFunds)) {
+                var change = new Problem("HOLDINGS_CHANGED", "funds", "基金成分、锁定期、开放安排或风险提示已变更，请核对后重提");
+                return new Validation(false, null, null, List.of(change), List.of());
+            }
+            return current.validation();
+        } catch (AllocationException error) {
+            if (error.validation != null) return error.validation;
+            if (!"RULES_UNAVAILABLE".equals(error.code)) throw error;
+            return new Validation(false, null, null,
+                    List.of(new Problem(error.code, "rules", error.getMessage())), List.of());
+        }
     }
 
     private Configuration configuration(Product product) {
