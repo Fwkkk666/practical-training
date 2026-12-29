@@ -6,8 +6,6 @@ CREATE TABLE sign_order (
     product_name VARCHAR(128) NOT NULL,
     customer_risk_level VARCHAR(4) NOT NULL,
     product_risk_level VARCHAR(4) NOT NULL,
-    term_matched BOOLEAN NOT NULL,
-    types_matched BOOLEAN NOT NULL,
     suitability_result VARCHAR(16) NOT NULL,
     idempotency_key VARCHAR(64) NOT NULL,
     receipt_code VARCHAR(64) NOT NULL,

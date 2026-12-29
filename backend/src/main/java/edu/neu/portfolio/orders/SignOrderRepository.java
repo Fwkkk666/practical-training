@@ -13,8 +13,8 @@ import org.springframework.stereotype.Repository;
 class SignOrderRepository {
     private static final String SELECT_ORDER = """
             SELECT id, customer_id, product_id, product_version, product_name,
-                   customer_risk_level, product_risk_level, term_matched, types_matched,
-                   suitability_result, idempotency_key, receipt_code, receipt_message, status, created_at
+                   customer_risk_level, product_risk_level, suitability_result, idempotency_key,
+                   receipt_code, receipt_message, status, created_at
             FROM sign_order
             """;
 
@@ -39,7 +39,7 @@ class SignOrderRepository {
                 this::mapOrder, customerId);
     }
 
-    boolean existsByCustomerProductVersion(String customerId, String productId, String productVersion) {
+    boolean existsByCustomerProductVersion(String customerId, String productId, int productVersion) {
         var count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sign_order
                 WHERE customer_id = ? AND product_id = ? AND product_version = ?
@@ -65,14 +65,13 @@ class SignOrderRepository {
         jdbc.update("""
                 INSERT INTO sign_order (
                     id, customer_id, product_id, product_version, product_name,
-                    customer_risk_level, product_risk_level, term_matched, types_matched,
-                    suitability_result, idempotency_key, receipt_code, receipt_message, status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    customer_risk_level, product_risk_level, suitability_result, idempotency_key,
+                    receipt_code, receipt_message, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 order.id(), order.customerId(), order.productId(), order.productVersion(), order.productName(),
-                order.customerRiskLevel(), order.productRiskLevel(), order.termMatched(), order.typesMatched(),
-                order.suitabilityResult(), order.idempotencyKey(), order.receiptCode(), order.receiptMessage(),
-                order.status(), at);
+                order.customerRiskLevel(), order.productRiskLevel(), order.suitabilityResult(),
+                order.idempotencyKey(), order.receiptCode(), order.receiptMessage(), order.status(), at);
         for (var document : confirmations) {
             jdbc.update("""
                     INSERT INTO sign_order_confirmation (
@@ -87,12 +86,10 @@ class SignOrderRepository {
                 rs.getString("id"),
                 rs.getString("customer_id"),
                 rs.getString("product_id"),
-                rs.getString("product_version"),
+                rs.getInt("product_version"),
                 rs.getString("product_name"),
                 rs.getString("customer_risk_level"),
                 rs.getString("product_risk_level"),
-                rs.getBoolean("term_matched"),
-                rs.getBoolean("types_matched"),
                 rs.getString("suitability_result"),
                 rs.getString("idempotency_key"),
                 rs.getString("receipt_code"),

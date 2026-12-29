@@ -18,7 +18,7 @@ import type { ProductSummary, SignOrder, SuitabilityCheck } from './model'
 const route = useRoute()
 const products = ref<ProductSummary[]>([])
 const records = ref<SignOrder[]>([])
-const selected = ref<{ productId: string; versionId: string } | null>(null)
+const selected = ref<{ productId: string; version: number } | null>(null)
 const check = ref<SuitabilityCheck | null>(null)
 const confirmed = ref<string[]>([])
 const idempotencyKey = ref(newIdempotencyKey())
@@ -31,15 +31,15 @@ const submitError = ref('')
 const success = ref<SignOrder | null>(null)
 
 const selectedKey = computed(() =>
-  selected.value ? signature(selected.value.productId, selected.value.versionId) : '')
+  selected.value ? signature(selected.value.productId, selected.value.version) : '')
 const selectedProduct = computed(() =>
   products.value.find(product => selected.value
     && product.productId === selected.value.productId
-    && product.versionId === selected.value.versionId) ?? null)
+    && product.version === selected.value.version) ?? null)
 const missing = computed(() => missingConfirmations(check.value, confirmed.value))
 const alreadySigned = computed(() =>
   selected.value
-    ? hasSignedRecord(records.value, selected.value.productId, selected.value.versionId)
+    ? hasSignedRecord(records.value, selected.value.productId, selected.value.version)
     : false)
 const canSubmit = computed(() =>
   !checking.value && !submitting.value && !alreadySigned.value && !success.value
@@ -79,7 +79,7 @@ async function runCheck() {
   checking.value = true
   checkError.value = ''
   try {
-    check.value = await ordersApi.check(selected.value.productId, selected.value.versionId)
+    check.value = await ordersApi.check(selected.value.productId, selected.value.version)
   } catch (error) {
     check.value = null
     checkError.value = errorText(error)
@@ -88,8 +88,8 @@ async function runCheck() {
   }
 }
 
-async function selectProduct(productId: string, versionId: string) {
-  selected.value = { productId, versionId }
+async function selectProduct(productId: string, version: number) {
+  selected.value = { productId, version }
   check.value = null
   confirmed.value = []
   checkError.value = ''
@@ -107,7 +107,7 @@ async function submit() {
   try {
     success.value = await ordersApi.submit({
       productId: check.value.productId,
-      versionId: check.value.versionId,
+      version: check.value.version,
       idempotencyKey: idempotencyKey.value,
       confirmedCodes: [...confirmed.value],
     })
@@ -127,9 +127,13 @@ async function submit() {
 onMounted(async () => {
   await refreshAll()
   const productId = typeof route.query.productId === 'string' ? route.query.productId : ''
-  const versionId = typeof route.query.versionId === 'string' ? route.query.versionId : ''
-  if (productId && versionId) {
-    await selectProduct(productId, versionId)
+  const rawVersion = typeof route.query.version === 'string' ? route.query.version : ''
+  if (!productId) return
+  const version = Number(rawVersion)
+  if (Number.isInteger(version) && version > 0) {
+    await selectProduct(productId, version)
+  } else {
+    loadError.value = '产品版本无效，请从产品详情重新进入'
   }
 })
 </script>
@@ -146,39 +150,38 @@ onMounted(async () => {
       </button>
     </header>
     <p class="module-note">
-      当前使用本地模拟的 OTC 权限、客户风险等级和产品目录；产品签约入口将对接产品专区传入的产品 ID 与版本。
+      当前使用本地模拟的 OTC 权限和客户风险等级；产品和版本来自审核发布的已上架版本。
     </p>
     <p v-if="loadError" class="order-error" role="alert">{{ loadError }}</p>
 
     <div class="orders-layout">
       <section class="panel product-panel" aria-labelledby="product-heading">
-        <h2 id="product-heading">选择模拟产品</h2>
-        <p v-if="loading">正在加载模拟产品…</p>
+        <h2 id="product-heading">选择已上架产品</h2>
+        <p v-if="loading">正在加载已上架产品…</p>
         <ul v-else class="product-list">
           <li v-for="product in products" :key="product.productId">
             <button
               type="button"
               class="product-card"
-              :class="{ selected: selectedKey === signature(product.productId, product.versionId) }"
-              :aria-pressed="selectedKey === signature(product.productId, product.versionId)"
-              @click="selectProduct(product.productId, product.versionId)"
+              :class="{ selected: selectedKey === signature(product.productId, product.version) }"
+              :aria-pressed="selectedKey === signature(product.productId, product.version)"
+              @click="selectProduct(product.productId, product.version)"
             >
               <span class="product-name">{{ product.name }}</span>
-              <span class="product-code">{{ product.productId }} · {{ product.versionId }}</span>
+              <span class="product-code">{{ product.productCode }} · v{{ product.version }}</span>
               <span class="product-tags">
                 <span class="tag">{{ product.riskLevel }}</span>
-                <span class="tag">{{ product.term }}</span>
-                <span v-for="type in product.types" :key="type" class="tag">{{ type }}</span>
-                <span v-if="product.hasRestrictedFunds" class="tag warn">含封闭/定开基金</span>
               </span>
               <span
-                v-if="hasSignedRecord(records, product.productId, product.versionId)"
+                v-if="hasSignedRecord(records, product.productId, product.version)"
                 class="tag signed"
               >已签约</span>
             </button>
           </li>
         </ul>
-        <p v-if="!loading && !products.length" class="empty">暂无可用的模拟产品。</p>
+        <p v-if="!loading && !products.length" class="empty">
+          暂无已上架的可签约产品，请先完成产品审核上架。
+        </p>
       </section>
 
       <section class="panel check-panel" aria-labelledby="check-heading">
@@ -187,7 +190,9 @@ onMounted(async () => {
         <template v-else>
           <div class="selected-summary">
             <strong>{{ check?.productName || selectedProduct?.name || selected.productId }}</strong>
-            <span>{{ selected.productId }} · {{ selected.versionId }}</span>
+            <span>
+              {{ selectedProduct?.productCode || selected.productId }} · v{{ selected.version }}
+            </span>
           </div>
           <p v-if="checking">正在检查适当性…</p>
           <p v-if="checkError" class="order-error" role="alert">{{ checkError }}</p>
@@ -208,31 +213,23 @@ onMounted(async () => {
                 </dd>
               </div>
               <div>
-                <dt>风险匹配</dt>
+                <dt>风险测评资料</dt>
+                <dd :class="check.riskProfileValid ? 'ok' : 'bad'">
+                  {{ check.riskProfileValid ? '有效' : '缺失或失效' }}
+                </dd>
+              </div>
+              <div>
+                <dt>风险等级匹配</dt>
                 <dd :class="check.riskMatched ? 'ok' : 'bad'">
                   {{ check.riskMatched ? '通过' : '不通过' }}
                 </dd>
               </div>
               <div>
-                <dt>投资期限</dt>
-                <dd :class="check.termMatched ? 'ok' : 'warn'">
-                  {{ check.termMatched ? '匹配' : '存在差异' }}
-                </dd>
-              </div>
-              <div>
-                <dt>投资品种</dt>
-                <dd :class="check.typesMatched ? 'ok' : 'warn'">
-                  {{ check.typesMatched ? '匹配' : '存在差异' }}
-                </dd>
+                <dt>客户 / 产品等级</dt>
+                <dd>{{ check.customerRiskLevel }} / {{ check.productRiskLevel }}</dd>
               </div>
             </dl>
 
-            <div v-if="check.differences.length" class="reason-box warning">
-              <strong>弱项差异（需签署确认书）</strong>
-              <ul>
-                <li v-for="reason in check.differences" :key="reason">{{ reason }}</li>
-              </ul>
-            </div>
             <div v-if="check.blockingReasons.length" class="reason-box blocked" role="alert">
               <strong>暂不能签约</strong>
               <ul>
@@ -295,7 +292,7 @@ onMounted(async () => {
             <span class="record-status">{{ statusLabel(record.status) }}</span>
           </div>
           <p class="record-meta">
-            {{ record.productId }} · {{ record.versionId }} · {{ formatTime(record.createdAt) }}
+            {{ record.productId }} · v{{ record.version }} · {{ formatTime(record.createdAt) }}
           </p>
           <p class="record-meta">
             适当性结果：{{ suitabilityLabel(record.suitabilityResult) }} · 回执：{{ record.receiptCode }}
@@ -334,13 +331,11 @@ onMounted(async () => {
 .product-code { color: var(--muted); font-size: .8rem; }
 .product-tags { display: flex; flex-wrap: wrap; gap: .35rem; }
 .tag { font-size: .75rem; padding: .15rem .45rem; border-radius: 999px; background: #e7f2ee; color: var(--pine); }
-.tag.warn { background: #fff2dc; color: #8a5a00; }
 .tag.signed { background: #dff3e8; color: #136a3f; justify-self: start; }
 .selected-summary { display: flex; flex-wrap: wrap; gap: .35rem 1rem; align-items: baseline; margin-bottom: 1rem; }
 .selected-summary span { color: var(--muted); font-size: .85rem; }
 .result-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: .75rem; }
 .result-badge { padding: .2rem .6rem; border-radius: 999px; font-size: .85rem; font-weight: 700; background: #e7f2ee; color: var(--pine); }
-.result-badge.warning { background: #fff2dc; color: #8a5a00; }
 .result-badge.blocked { background: #fde8e5; color: #a03a2f; }
 .risk-pair { color: var(--muted); font-size: .85rem; }
 .check-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0 0 1rem; }
@@ -349,9 +344,7 @@ onMounted(async () => {
 .check-grid dd { margin: .15rem 0 0; font-weight: 700; }
 .check-grid dd.ok { color: #136a3f; }
 .check-grid dd.bad { color: #a03a2f; }
-.check-grid dd.warn { color: #8a5a00; }
 .reason-box { border-radius: .6rem; padding: .7rem .9rem; margin-bottom: .9rem; font-size: .9rem; }
-.reason-box.warning { background: #fff8e8; border: 1px solid #f0d9a7; }
 .reason-box.blocked { background: #fdece9; border: 1px solid #efc0b8; }
 .reason-box ul { margin: .4rem 0 0; padding-left: 1.2rem; }
 .reason-box li { line-height: 1.55; }

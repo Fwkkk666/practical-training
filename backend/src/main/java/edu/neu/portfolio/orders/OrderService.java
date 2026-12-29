@@ -37,49 +37,36 @@ class OrderService {
     }
 
     List<ProductSummary> availableProducts() {
-        return products.listCurrent().stream().map(this::summary).toList();
+        return products.listCurrent().stream().map(product -> new ProductSummary(
+                product.productId(), product.productCode(), product.version(), product.name(),
+                product.riskLabel())).toList();
     }
 
     @Transactional(readOnly = true)
-    SuitabilityCheck check(CurrentUser user, String productId, String versionId) {
-        var product = requireCurrentProduct(productId, versionId);
+    SuitabilityCheck check(CurrentUser user, String productId, int version) {
+        if (productId == null || productId.isBlank() || version < 1) {
+            throw OrderRuleException.badRequest("请选择产品及版本");
+        }
+        var product = products.get(productId, version);
         var profile = requireProfile(user);
         var assessment = evaluator.assess(product, profile);
-        var required = confirmations.forAssessment(product, assessment);
+        var required = confirmations.forAssessment(assessment);
         return new SuitabilityCheck(
-                product.productId(), product.versionId(), product.name(),
+                product.productId(), product.version(), product.productCode(), product.name(),
                 profile.riskLabel(), product.riskLabel(),
                 assessment.otcEnabled(), assessment.riskProfileValid(),
-                assessment.riskMatched(), assessment.termMatched(), assessment.typesMatched(),
-                assessment.differences(), assessment.blockingReasons(), required,
+                assessment.riskMatched(), assessment.blockingReasons(), required,
                 assessment.eligible(), assessment.suitabilityResult());
     }
 
     SignOrderView submit(CurrentUser user, SubmitOrderRequest request) {
+        if (request.productId() == null || request.productId().isBlank()
+                || request.version() == null || request.version() < 1) {
+            throw OrderRuleException.badRequest("请选择产品及版本");
+        }
         var existing = orders.findByIdempotencyKey(user.id(), request.idempotencyKey());
         if (existing.isPresent()) {
             return replay(existing.get(), request);
-        }
-
-        var product = requireCurrentProduct(request.productId(), request.versionId());
-        var profile = requireProfile(user);
-        var assessment = evaluator.assess(product, profile);
-        if (!assessment.eligible()) {
-            throw OrderRuleException.conflict("SUITABILITY_BLOCKED",
-                    "暂不满足签约条件：" + String.join("；", assessment.blockingReasons()));
-        }
-
-        var required = confirmations.forAssessment(product, assessment);
-        var confirmed = request.confirmedCodes() == null
-                ? Set.<String>of()
-                : request.confirmedCodes().stream().filter(Objects::nonNull)
-                .collect(Collectors.toUnmodifiableSet());
-        var missing = required.stream().filter(document -> !confirmed.contains(document.code())).toList();
-        if (!missing.isEmpty()) {
-            throw OrderRuleException.conflict("CONFIRMATION_REQUIRED",
-                    "请先阅读并确认：" + missing.stream()
-                            .map(ConfirmationDocument::title)
-                            .collect(Collectors.joining("、")));
         }
 
         try {
@@ -88,16 +75,35 @@ class OrderService {
                 if (replay.isPresent()) {
                     return replay(replay.get(), request);
                 }
-                if (orders.existsByCustomerProductVersion(user.id(), product.productId(), product.versionId())) {
+                var product = products.requireCurrent(request.productId(), request.version());
+                var profile = requireProfile(user);
+                var assessment = evaluator.assess(product, profile);
+                if (!assessment.eligible()) {
+                    throw OrderRuleException.conflict("SUITABILITY_BLOCKED",
+                            "暂不满足签约条件：" + String.join("；", assessment.blockingReasons()));
+                }
+                var required = confirmations.forAssessment(assessment);
+                var confirmed = request.confirmedCodes() == null
+                        ? Set.<String>of()
+                        : request.confirmedCodes().stream().filter(Objects::nonNull)
+                        .collect(Collectors.toUnmodifiableSet());
+                var missing = required.stream().filter(document -> !confirmed.contains(document.code())).toList();
+                if (!missing.isEmpty()) {
+                    throw OrderRuleException.conflict("CONFIRMATION_REQUIRED",
+                            "请先阅读并确认：" + missing.stream()
+                                    .map(ConfirmationDocument::title)
+                                    .collect(Collectors.joining("、")));
+                }
+                if (orders.existsByCustomerProductVersion(user.id(), product.productId(), product.version())) {
                     throw OrderRuleException.conflict("DUPLICATE_SIGN_ORDER",
                             "该产品当前版本已提交签约，请勿重复操作");
                 }
                 var id = UUID.randomUUID().toString();
                 var now = Instant.now();
                 var stored = new StoredOrder(
-                        id, user.id(), product.productId(), product.versionId(), product.name(),
+                        id, user.id(), product.productId(), product.version(), product.name(),
                         profile.riskLabel(), product.riskLabel(),
-                        assessment.termMatched(), assessment.typesMatched(), assessment.suitabilityResult(),
+                        assessment.suitabilityResult(),
                         request.idempotencyKey(),
                         "SIM-" + id.replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT),
                         RECEIPT_MESSAGE, "ACCEPTED", now);
@@ -130,7 +136,7 @@ class OrderService {
 
     private SignOrderView replay(StoredOrder order, SubmitOrderRequest request) {
         if (!order.productId().equals(request.productId())
-                || !order.productVersion().equals(request.versionId())) {
+                || order.productVersion() != request.version()) {
             throw OrderRuleException.conflict("IDEMPOTENCY_KEY_REUSED",
                     "该幂等键已用于其他产品或版本，请重新发起申请");
         }
@@ -148,28 +154,10 @@ class OrderService {
                 order.createdAt().toString(), confirmations);
     }
 
-    private PublishedProduct requireCurrentProduct(String productId, String versionId) {
-        if (productId == null || productId.isBlank() || versionId == null || versionId.isBlank()) {
-            throw OrderRuleException.badRequest("请选择产品及版本");
-        }
-        return products.findCurrent(productId)
-                .filter(product -> product.versionId().equals(versionId))
-                .orElseThrow(() -> OrderRuleException.conflict("PRODUCT_VERSION_INVALID",
-                        "产品已下架或版本已失效，请返回产品详情重新进入"));
-    }
-
     private CustomerProfile requireProfile(CurrentUser user) {
         return customers.findByUsername(user.username())
                 .orElseThrow(() -> OrderRuleException.conflict("CUSTOMER_PROFILE_UNAVAILABLE",
                         "当前客户缺少本地模拟的适当性资料"));
     }
 
-    private ProductSummary summary(PublishedProduct product) {
-        return new ProductSummary(
-                product.productId(), product.versionId(), product.name(),
-                product.riskLabel(), product.term().label(),
-                product.types().stream().map(ProductType::label).toList(),
-                !product.restrictedFunds().isEmpty(),
-                product.requiresRecording(), product.requiresCa());
-    }
 }

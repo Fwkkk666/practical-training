@@ -1,53 +1,47 @@
 # #6 客户适当性检查与模拟签约
 
-本模块当前实现在 `frontend/src/features/orders` 与 `backend/src/main/java/edu/neu/portfolio/orders`。
-页面入口为 `/orders`，API 前缀为 `/api/orders`，权限为 `CUSTOMER` 的 `order:self`，与
-[模块联调约定](integration.md) 保持一致。登录、会话、CSRF 和统一响应沿用 #1。
+本模块实现在 `frontend/src/features/orders` 与 `backend/src/main/java/edu/neu/portfolio/orders`。
+页面入口 `/orders`，API 前缀 `/api/orders`，权限为 `CUSTOMER` 的 `order:self`。
+登录、会话、CSRF、统一响应沿用 #1；产品版本来自 #4 的已上架版本查询。
+
+本分支基于 #4 的 `feature/4-review-listing`，因此本地已包含 #2、#3、#4 的代码，便于一起调试。
 
 ## 当前范围
 
-已实现：
+按 issue #6 的验收范围实现：
 
-- 本地模拟的 OTC 权限、客户风险等级和产品当前版本目录。
-- 组合整体适当性检查：风险等级为强项；投资期限、投资品种为弱项。
-- 风险资料失效、OTC 未开通、风险等级不匹配时阻断。
-- 风险匹配但期限/品种存在差异时，要求签署《不适当警示及投资确认书》。
-- 全部匹配时，要求确认《适当性匹配意见及投资者确认书》。
-- 含封闭/定开基金时校验期限相容，并要求针对相关标的的特别确认；模板要求双录/CA 时未完成则阻断。
-- 提交时服务端重新检查当前版本、客户资格和确认书，不信任前端检查结果。
-- 幂等提交：同一客户使用同一 `idempotencyKey` 重试返回同一条记录；同一产品当前版本只接受一条有效签约记录。
-- 查询当前登录客户自己的记录，按客户 ID 过滤。
-- 提交成功后生成模拟后台回执，不接真实开户、电子签名、资金或交易。
+- 使用本地模拟的 OTC 权限和客户风险等级（只模拟这两项客户资料）。
+- 风险资料缺失/失效、OTC 未开通、风险等级不匹配（产品风险高于客户风险）时阻断。
+- 风险匹配时展示适当性检查结果，首次签约要求阅读并确认《适当性匹配意见及投资者确认书》。
+- 产品目录和版本校验来自 #4：只返回已同步、已发布、可售的当前版本；
+  提交时在订单写事务内再次调用 #4 的 `PublishedProducts.requireCurrent`，版本失效或停售即拒绝。
+- 模拟订购：写入本地记录并生成模拟后台回执，不接真实开户、电子签名或资金交易。
+- 幂等提交：同一客户使用同一 `idempotencyKey` 重试返回同一条记录；
+  同一产品当前版本不能重复签约。
+- 记录查询只返回当前登录客户的记录。
 
-暂未实现（等待任务边界或 #4/#5 联调确认）：
+暂不启用（待团队明确数据来源后再接）：
 
-- 真实金额、首次起购额和每日累计转入额校验。
-- 持有期持续适当性检查。
-- 追加转入、调仓等已签约后的业务流程。
-- 双录/CA 的模拟完成入口；当前只需在本地模拟客户资料中标记完成状态。
-- 真实产品数据；当前使用本地模拟产品目录作为过渡。
+- 投资期限、投资品种差异对应的《不适当警示及投资确认书》；
+- 封闭/定开基金的事先同意、双录、CA 认证等规则。
 
-## 本地模拟数据
+这些是白皮书中的扩展要求，但 #4 当前的已上架版本快照没有提供结构化的产品期限、
+双录、CA 字段，因此没有在真实产品路径上做硬性拦截。issue #6 的验收清单也不包含这几项。
+如果后续决定纳入，需要先由 #4 在已上架版本数据中补充字段，再扩展本模块。
 
-演示客户（口令与 #1 一致，均为 `PortfolioDemo26!`）：
+另外，金额、起购额、每日累计限额和持有期持续适当性检查不在本次实现内。
 
-| 账号 | OTC 权限 | 风险等级 | 可接受最长期限 | 认可的品种 | 双录/CA |
-| --- | --- | --- | --- | --- | --- |
-| `customer1` | 已开通 | C3 | 中期 | 货币市场、固定收益、权益 | 未完成/未完成 |
-| `customer2` | 未开通 | C5 | 长期 | 全部 | 已完成/已完成 |
+## 本地模拟客户
 
-模拟产品（均只有一个当前版本 `v1`）：
+| 账号 | OTC 权限 | 风险等级 | 风险资料 |
+| --- | --- | --- | --- |
+| `customer1` | 已开通 | C3 | 有效 |
+| `customer2` | 未开通 | C5 | 有效 |
 
-| 产品 ID | 名称 | 风险 | 期限 | 品种 | 备注 |
-| --- | --- | --- | --- | --- | --- |
-| `P1001` | 稳健债券组合 | R2 | 中期 | 固定收益 | customer1 全部匹配 |
-| `P1002` | 均衡成长组合 | R3 | 长期 | 权益、固定收益 | customer1 风险匹配、期限弱项差异 |
-| `P1003` | 进取权益组合 | R4 | 长期 | 权益 | customer1 风险等级强不匹配 |
-| `P1004` | 现金管理组合 | R1 | 短期 | 货币市场 | customer1 全部匹配 |
-| `P1005` | 封闭增强组合 | R2 | 中期 | 固定收益、权益 | 含定开基金 `F90001`，需特别确认 |
-| `P1006` | 量化对冲组合 | R2 | 中期 | 衍生品、权益 | customer1 品种弱项差异 |
+口令与 #1 一致：`PortfolioDemo26!`。客户资料由 `MockCustomerProfileGateway` 提供，不写入业务表。
 
-这些数据由 `MockPublishedProductGateway`、`MockCustomerProfileGateway` 提供，不写入业务表。
+产品没有本地模拟目录：必须先通过 #2 → #3 → #4 的流程完成审核、上架和发布，产品才会出现在
+`/api/orders/products` 中。入口也可以直接通过 URL 携带 #4 的产品 ID 和版本进入。
 
 ## API
 
@@ -57,29 +51,35 @@
 {"code":"OK","message":"成功","data":{},"requestId":"..."}
 ```
 
-写请求需要携带 `GET /api/auth/csrf` 返回的请求头和令牌；前端统一使用 `writeApi`。
+写请求需要携带 `GET /api/auth/csrf` 返回的请求头和令牌；前端使用 `writeApi` 自动处理。
+产品版本 `version` 是正整数。
 
 ### `GET /api/orders/products`
 
-返回本地模拟的当前可签约产品目录。联调 #4/#5 后，正式产品目录来自产品专区，本接口仅作过渡。
+返回 #4 当前可签约的产品快照（已同步、已发布、可售）。
 
-### `GET /api/orders/suitability-checks?productId=P1001&versionId=v1`
+```json
+[
+  {"productId":"<产品 UUID>","productCode":"P0001","version":2,"name":"示例组合","riskLevel":"R2"}
+]
+```
 
-返回适当性预检结果，不写记录。产品不存在、当前版本不一致时返回 `409 PRODUCT_VERSION_INVALID`。
+### `GET /api/orders/suitability-checks?productId=<id>&version=2`
+
+返回适当性预检结果，不写记录。产品不存在、已停售或版本不是当前版本时返回
+`409 PRODUCT_VERSION_INVALID`。
 
 ```json
 {
-  "productId": "P1001",
-  "versionId": "v1",
-  "productName": "稳健债券组合",
+  "productId": "<产品 UUID>",
+  "version": 2,
+  "productCode": "P0001",
+  "productName": "示例组合",
   "customerRiskLevel": "C3",
   "productRiskLevel": "R2",
   "otcEnabled": true,
   "riskProfileValid": true,
   "riskMatched": true,
-  "termMatched": true,
-  "typesMatched": true,
-  "differences": [],
   "blockingReasons": [],
   "requiredConfirmations": [
     {"code": "MATCH_CONFIRMATION", "title": "适当性匹配意见及投资者确认书", "content": "..."}
@@ -89,15 +89,14 @@
 }
 ```
 
-`eligible=false` 表示被 OTC、风险等级、双录/CA 等强条件阻断；`WARNING` 表示风险匹配但期限/品种有差异。
-前端展示 `differences`、`blockingReasons` 和必读确认书。
+`eligible=false` 时 `suitabilityResult` 为 `BLOCKED`，原因在 `blockingReasons`。
 
 ### `POST /api/orders`
 
 ```json
 {
-  "productId": "P1001",
-  "versionId": "v1",
+  "productId": "<产品 UUID>",
+  "version": 2,
   "idempotencyKey": "客户端每次新申请生成的 UUID",
   "confirmedCodes": ["MATCH_CONFIRMATION"]
 }
@@ -108,14 +107,14 @@
 ```json
 {
   "id": "...",
-  "productId": "P1001",
-  "versionId": "v1",
-  "productName": "稳健债券组合",
+  "productId": "<产品 UUID>",
+  "version": 2,
+  "productName": "示例组合",
   "status": "ACCEPTED",
   "suitabilityResult": "MATCH",
   "receiptCode": "SIM-XXXXXXXXXXXX",
   "receiptMessage": "模拟后台已受理本次签约订购申请",
-  "createdAt": "2026-12-22T12:00:00Z",
+  "createdAt": "2026-12-29T12:00:00Z",
   "confirmations": [
     {"code": "MATCH_CONFIRMATION", "title": "适当性匹配意见及投资者确认书", "agreedAt": "..."}
   ]
@@ -124,7 +123,7 @@
 
 ### `GET /api/orders`
 
-返回当前登录客户的签约记录，按时间倒序。不会返回其他客户记录。
+返回当前登录客户的签约记录，按时间倒序，不返回其他客户记录。
 
 ### `GET /api/orders/{id}`
 
@@ -134,32 +133,34 @@
 
 | HTTP | code | 说明 |
 | --- | --- | --- |
-| 409 | `PRODUCT_VERSION_INVALID` | 产品已下架或传入版本不是当前版本 |
-| 409 | `SUITABILITY_BLOCKED` | OTC、风险等级、双录/CA、封闭基金期限等强条件不满足 |
+| 409 | `PRODUCT_VERSION_INVALID` | 产品已下架、停售，或传入版本不是当前版本 |
+| 409 | `SUITABILITY_BLOCKED` | OTC 未开通、风险资料缺失/失效、风险等级强不匹配 |
 | 409 | `CONFIRMATION_REQUIRED` | 未确认全部必读确认书 |
 | 409 | `DUPLICATE_SIGN_ORDER` | 同一客户对同一产品当前版本已有签约记录 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 幂等键被用于其他产品或版本 |
-| 409 | `CUSTOMER_PROFILE_UNAVAILABLE` | 当前账号缺少本地模拟的适当性资料 |
+| 409 | `CUSTOMER_PROFILE_UNAVAILABLE` | 当前账号缺少本地模拟的客户资料 |
 | 404 | `NOT_FOUND` | 本人记录不存在（也包括他人的记录） |
 
 未登录、无 `order:self` 权限、CSRF 失效分别沿用 #1 的 401/403 错误格式。
 
 ## 与 #4/#5 的接入点
 
-- #5 产品详情页的签约入口请传入 `/orders?productId=<id>&versionId=<version>`；页面会调用
-  `GET /api/orders/suitability-checks` 并显示结果。
-- #4 提供“已上架版本查询”后，替换 `MockPublishedProductGateway`，使 `findCurrent(productId)` 只返回
-  当前已上架且可签约的版本。提交时仍会重新调用该网关，不能只依赖页面传入的版本。
-- 替换产品目录后，`GET /api/orders/products` 可下线或改为由 #5 产品列表提供。
-- 若 #4 的产品信息包含风险等级、期限、品种、封闭基金、双录/CA 要求，可直接映射到
-  `PublishedProduct`；字段语义见本文件。
+- 后端通过 `ReviewPublishedProductGateway` 调用 #4 的 `PublishedProducts.get`（预检）和
+  `PublishedProducts.requireCurrent`（提交时在写事务内加共享锁）。
+- #5 的产品详情“模拟签约”入口传 `/orders?productId=<id>&version=<整数版本>`；
+  页面会按这个参数调用预检并显示结果。
+- #5 必须使用 #4 发布的产品 ID 和版本，不能用 #5 自己模拟的 `p1` 等 ID；
+  这些模拟产品不在 #4 的已上架版本中，会被本模块拒绝。
+- #4 的 `MarketListingProjection` 在 #5 模块存在时会把发布/停售事件同步到 #5 的表；
+  这是 #5 显示真实产品的通道。
 
 ## 测试
 
 - 规则单元测试：`backend/src/test/java/edu/neu/portfolio/orders/SuitabilityEvaluatorTest.java`
-- MySQL 集成测试：`backend/src/test/java/edu/neu/portfolio/orders/MySqlOrdersTest.java`，与 #1 的数据库
-  测试一样受 `TEST_MYSQL_URL` 控制；覆盖匹配成功、强不匹配、OTC 未开通、未确认协议、版本失效、
-  重复点击（幂等/重复记录）以及跨客户记录隔离。
+- 错误处理单元测试：`backend/src/test/java/edu/neu/portfolio/orders/OrderExceptionHandlerTest.java`
+- MySQL 集成测试：`backend/src/test/java/edu/neu/portfolio/orders/MySqlOrdersTest.java`。
+  覆盖匹配成功、强不匹配、OTC 未开通、未确认协议、版本失效、重复点击（幂等/重复记录）、
+  跨客户记录隔离。产品来源使用测试替身隔离 #4；真实 #4 产品联调在完整应用中验证。
 - 前端模型单元测试：`frontend/src/features/orders/model.test.ts`。
 
 后端集成测试需要独立的 `*_test` MySQL 库，配置方法见仓库根目录 `README.md`。

@@ -1,13 +1,9 @@
 export interface ProductSummary {
   productId: string
-  versionId: string
+  productCode: string
+  version: number
   name: string
   riskLevel: string
-  term: string
-  types: string[]
-  hasRestrictedFunds: boolean
-  requiresRecording: boolean
-  requiresCa: boolean
 }
 
 export interface ConfirmationDocument {
@@ -18,16 +14,14 @@ export interface ConfirmationDocument {
 
 export interface SuitabilityCheck {
   productId: string
-  versionId: string
+  version: number
+  productCode: string
   productName: string
   customerRiskLevel: string
   productRiskLevel: string
   otcEnabled: boolean
   riskProfileValid: boolean
   riskMatched: boolean
-  termMatched: boolean
-  typesMatched: boolean
-  differences: string[]
   blockingReasons: string[]
   requiredConfirmations: ConfirmationDocument[]
   eligible: boolean
@@ -43,7 +37,7 @@ export interface ConfirmationAcknowledgement {
 export interface SignOrder {
   id: string
   productId: string
-  versionId: string
+  version: number
   productName: string
   status: string
   suitabilityResult: string
@@ -55,7 +49,7 @@ export interface SignOrder {
 
 export interface SubmitOrderInput {
   productId: string
-  versionId: string
+  version: number
   idempotencyKey: string
   confirmedCodes: string[]
 }
@@ -76,16 +70,16 @@ export function readyToSubmit(
   return Boolean(check?.eligible && missingConfirmations(check, confirmedCodes).length === 0)
 }
 
-export function signature(productId: string, versionId: string): string {
-  return `${productId}@${versionId}`
+export function signature(productId: string, version: number): string {
+  return `${productId}@${version}`
 }
 
 export function hasSignedRecord(
   records: readonly SignOrder[],
   productId: string,
-  versionId: string,
+  version: number,
 ): boolean {
-  return records.some(record => record.productId === productId && record.versionId === versionId)
+  return records.some(record => record.productId === productId && record.version === version)
 }
 
 export function newIdempotencyKey(): string {
@@ -106,8 +100,7 @@ export function statusLabel(status: string): string {
 }
 
 export function suitabilityLabel(result: string): string {
-  if (result === 'MATCH') return '匹配'
-  if (result === 'WARNING') return '风险匹配，存在弱项差异'
+  if (result === 'MATCH') return '风险等级匹配'
   if (result === 'BLOCKED') return '暂不可签约'
   return result
 }

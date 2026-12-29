@@ -9,8 +9,8 @@ import type {
 
 export const ordersApi = {
   products: () => api<ProductSummary[]>('/api/orders/products'),
-  check(productId: string, versionId: string) {
-    const query = new URLSearchParams({ productId, versionId }).toString()
+  check(productId: string, version: number) {
+    const query = new URLSearchParams({ productId, version: String(version) }).toString()
     return api<SuitabilityCheck>(`/api/orders/suitability-checks?${query}` as `/api/${string}`)
   },
   submit: (input: SubmitOrderInput) => writeApi<SignOrder>('/api/orders', 'POST', input),

@@ -13,6 +13,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -30,12 +34,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * 订单模块的 MySQL 集成测试。产品来源用测试替身隔离；
+ * #4 的真实已上架版本查询由 ReviewPublishedProductGateway 负责，联调时在完整应用中验证。
+ */
 @SpringBootTest
 @ActiveProfiles("demo")
 @AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named = "TEST_MYSQL_URL", matches = "jdbc:mysql:.*")
+@Import(MySqlOrdersTest.FakeProductsConfig.class)
 class MySqlOrdersTest {
     private static final String PASSWORD = "PortfolioDemo26!";
+    private static final int VERSION = 2;
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -66,10 +76,11 @@ class MySqlOrdersTest {
         var auth = login("customer1");
         mvc.perform(get("/api/orders/products").session(auth.session()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(6))
-                .andExpect(jsonPath("$.data[0].productId").value("P1001"));
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].productId").value("product-1"))
+                .andExpect(jsonPath("$.data[0].version").value(VERSION));
         mvc.perform(get("/api/orders/suitability-checks").session(auth.session())
-                        .param("productId", "P1001").param("versionId", "v1"))
+                        .param("productId", "product-1").param("version", String.valueOf(VERSION)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.eligible").value(true))
                 .andExpect(jsonPath("$.data.suitabilityResult").value("MATCH"))
@@ -80,18 +91,19 @@ class MySqlOrdersTest {
                         .header(auth.csrfHeader(), auth.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
-                                "productId", "P1001", "versionId", "v1",
+                                "productId", "product-1", "version", VERSION,
                                 "idempotencyKey", key, "confirmedCodes", List.of()))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFIRMATION_REQUIRED"));
 
         var request = Map.of(
-                "productId", "P1001", "versionId", "v1",
+                "productId", "product-1", "version", VERSION,
                 "idempotencyKey", key, "confirmedCodes", List.of("MATCH_CONFIRMATION"));
         var created = postJson(auth, request, 200);
         var id = created.path("data").path("id").asText();
         assertFalse(id.isBlank());
         assertEquals("ACCEPTED", created.path("data").path("status").asText());
+        assertEquals(VERSION, created.path("data").path("version").asInt());
         assertFalse(created.path("data").path("receiptCode").asText().isBlank());
         assertEquals("MATCH_CONFIRMATION",
                 created.path("data").path("confirmations").get(0).path("code").asText());
@@ -100,7 +112,7 @@ class MySqlOrdersTest {
         assertEquals(id, replayed.path("data").path("id").asText());
 
         var otherKey = Map.of(
-                "productId", "P1001", "versionId", "v1",
+                "productId", "product-1", "version", VERSION,
                 "idempotencyKey", UUID.randomUUID().toString(),
                 "confirmedCodes", List.of("MATCH_CONFIRMATION"));
         mvc.perform(post("/api/orders").session(auth.session())
@@ -116,17 +128,17 @@ class MySqlOrdersTest {
     }
 
     @Test
-    void blocksMismatchMissingOtcAndStaleVersion() throws Exception {
+    void blocksStrongMismatchMissingOtcAndStaleVersion() throws Exception {
         var auth = login("customer1");
         mvc.perform(get("/api/orders/suitability-checks").session(auth.session())
-                        .param("productId", "P1003").param("versionId", "v1"))
+                        .param("productId", "product-2").param("version", String.valueOf(VERSION)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.eligible").value(false))
                 .andExpect(jsonPath("$.data.suitabilityResult").value("BLOCKED"))
                 .andExpect(jsonPath("$.data.blockingReasons[0]").value(containsString("风险等级不匹配")));
 
         var blocked = Map.of(
-                "productId", "P1003", "versionId", "v1",
+                "productId", "product-2", "version", VERSION,
                 "idempotencyKey", UUID.randomUUID().toString(), "confirmedCodes", List.of());
         mvc.perform(post("/api/orders").session(auth.session())
                         .header(auth.csrfHeader(), auth.csrfToken())
@@ -136,12 +148,12 @@ class MySqlOrdersTest {
                 .andExpect(jsonPath("$.code").value("SUITABILITY_BLOCKED"));
 
         mvc.perform(get("/api/orders/suitability-checks").session(auth.session())
-                        .param("productId", "P1001").param("versionId", "v0"))
+                        .param("productId", "product-1").param("version", "1"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PRODUCT_VERSION_INVALID"));
 
         var stale = Map.of(
-                "productId", "P1001", "versionId", "v0",
+                "productId", "product-1", "version", 1,
                 "idempotencyKey", UUID.randomUUID().toString(),
                 "confirmedCodes", List.of("MATCH_CONFIRMATION"));
         mvc.perform(post("/api/orders").session(auth.session())
@@ -153,7 +165,7 @@ class MySqlOrdersTest {
 
         var customer2 = login("customer2");
         mvc.perform(get("/api/orders/suitability-checks").session(customer2.session())
-                        .param("productId", "P1001").param("versionId", "v1"))
+                        .param("productId", "product-1").param("version", String.valueOf(VERSION)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.eligible").value(false))
                 .andExpect(jsonPath("$.data.otcEnabled").value(false))
@@ -164,7 +176,7 @@ class MySqlOrdersTest {
     void customerOnlySeesOwnRecordsAndOtherRolesAreForbidden() throws Exception {
         var owner = login("customer1");
         var created = postJson(owner, Map.of(
-                "productId", "P1001", "versionId", "v1",
+                "productId", "product-1", "version", VERSION,
                 "idempotencyKey", UUID.randomUUID().toString(),
                 "confirmedCodes", List.of("MATCH_CONFIRMATION")), 200);
         var orderId = created.path("data").path("id").asText();
@@ -184,6 +196,53 @@ class MySqlOrdersTest {
         mvc.perform(get("/api/orders").session(advisor.session()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @TestConfiguration
+    static class FakeProductsConfig {
+        @Bean
+        @Primary
+        PublishedProductGateway fakeProducts() {
+            return new FakeProducts();
+        }
+    }
+
+    static class FakeProducts implements PublishedProductGateway {
+        private static final PublishedProduct MATCHING =
+                new PublishedProduct("product-1", "P0001", "稳健债券组合", VERSION, 2);
+        private static final PublishedProduct MISMATCH =
+                new PublishedProduct("product-2", "P0002", "进取权益组合", VERSION, 4);
+
+        @Override
+        public List<PublishedProduct> listCurrent() {
+            return List.of(MATCHING, MISMATCH);
+        }
+
+        @Override
+        public PublishedProduct get(String productId, int version) {
+            return switch (productId) {
+                case "product-1" -> requireVersion(version, MATCHING);
+                case "product-2" -> requireVersion(version, MISMATCH);
+                default -> throw invalidVersion();
+            };
+        }
+
+        @Override
+        public PublishedProduct requireCurrent(String productId, int version) {
+            return get(productId, version);
+        }
+
+        private PublishedProduct requireVersion(int version, PublishedProduct product) {
+            if (version != VERSION) {
+                throw invalidVersion();
+            }
+            return product;
+        }
+
+        private OrderRuleException invalidVersion() {
+            return OrderRuleException.conflict("PRODUCT_VERSION_INVALID",
+                    "产品已下架或版本已失效，请返回产品详情重新进入");
+        }
     }
 
     private record Csrf(MockHttpSession session, String header, String token) {

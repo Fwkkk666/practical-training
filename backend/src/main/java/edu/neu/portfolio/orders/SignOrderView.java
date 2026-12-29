@@ -5,7 +5,7 @@ import java.util.List;
 public record SignOrderView(
         String id,
         String productId,
-        String versionId,
+        int version,
         String productName,
         String status,
         String suitabilityResult,
