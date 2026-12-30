@@ -22,7 +22,8 @@ const selected = ref<{ productId: string; version: number } | null>(null)
 const check = ref<SuitabilityCheck | null>(null)
 const confirmed = ref<string[]>([])
 const idempotencyKey = ref(newIdempotencyKey())
-const loading = ref(true)
+let checkSequence = 0
+const loading = ref(false)
 const checking = ref(false)
 const submitting = ref(false)
 const loadError = ref('')
@@ -41,7 +42,13 @@ const alreadySigned = computed(() =>
   selected.value
     ? hasSignedRecord(records.value, selected.value.productId, selected.value.version)
     : false)
+function matchesSelection(result: SuitabilityCheck) {
+  const current = selectedProduct.value
+  return current?.productId === result.productId && current.version === result.version
+}
+
 const canSubmit = computed(() =>
+  !loading.value && !!check.value && matchesSelection(check.value) &&
   !checking.value && !submitting.value && !alreadySigned.value && !success.value
   && readyToSubmit(check.value, confirmed.value))
 
@@ -58,6 +65,8 @@ async function loadRecords() {
 }
 
 async function refreshAll() {
+  if (submitting.value || loading.value) return
+  clearCheck()
   loading.value = true
   loadError.value = ''
   try {
@@ -67,47 +76,78 @@ async function refreshAll() {
     ])
     products.value = productList
     records.value = recordList
+    if (selected.value && !selectedProduct.value) invalidateSelection()
   } catch (error) {
     loadError.value = errorText(error)
   } finally {
     loading.value = false
   }
+  if (selectedProduct.value && !loadError.value) await runCheck()
 }
 
-async function runCheck() {
-  if (!selected.value) return
-  checking.value = true
-  checkError.value = ''
-  try {
-    check.value = await ordersApi.check(selected.value.productId, selected.value.version)
-  } catch (error) {
-    check.value = null
-    checkError.value = errorText(error)
-  } finally {
-    checking.value = false
-  }
-}
-
-async function selectProduct(productId: string, version: number) {
-  selected.value = { productId, version }
+function clearCheck() {
+  checkSequence++
+  checking.value = false
   check.value = null
   confirmed.value = []
   checkError.value = ''
   submitError.value = ''
   success.value = null
-  idempotencyKey.value = newIdempotencyKey()
+}
+
+function invalidateSelection() {
+  clearCheck()
+  selected.value = null
+  loadError.value = '产品已下架或版本已变更，请重新选择产品'
+}
+
+async function runCheck() {
+  if (!selectedProduct.value) return
+  const { productId, version } = selectedProduct.value
+  clearCheck()
+  const sequence = checkSequence
+  checking.value = true
+  try {
+    const result = await ordersApi.check(productId, version)
+    if (sequence !== checkSequence) return
+    if (!matchesSelection(result)) {
+      checkError.value = '预检结果与所选产品或版本不符，请重新选择产品'
+      return
+    }
+    check.value = result
+  } catch (error) {
+    if (sequence !== checkSequence) return
+    if (error instanceof ApiError && error.code === 'PRODUCT_VERSION_INVALID') invalidateSelection()
+    else checkError.value = errorText(error)
+  } finally {
+    if (sequence === checkSequence) checking.value = false
+  }
+}
+
+async function selectProduct(productId: string, version: number) {
+  if (loading.value || submitting.value) return
+  if (selected.value?.productId !== productId || selected.value.version !== version) {
+    idempotencyKey.value = newIdempotencyKey()
+  }
+  selected.value = { productId, version }
+  if (!selectedProduct.value) {
+    invalidateSelection()
+    return
+  }
+  loadError.value = ''
   await runCheck()
 }
 
 async function submit() {
-  if (!check.value || !canSubmit.value) return
+  const product = selectedProduct.value
+  if (!product || !canSubmit.value) return
   submitting.value = true
   submitError.value = ''
   success.value = null
   try {
     success.value = await ordersApi.submit({
-      productId: check.value.productId,
-      version: check.value.version,
+      productId: product.productId,
+      version: product.version,
       idempotencyKey: idempotencyKey.value,
       confirmedCodes: [...confirmed.value],
     })
@@ -115,8 +155,13 @@ async function submit() {
   } catch (error) {
     submitError.value = errorText(error)
     if (error instanceof ApiError && error.code === 'PRODUCT_VERSION_INVALID') {
-      await runCheck()
+      invalidateSelection()
+    } else if (error instanceof ApiError && ['SUITABILITY_BLOCKED', 'CONFIRMATION_REQUIRED'].includes(error.code)) {
+      clearCheck()
+      checkError.value = error.message + '，请重新选择产品进行检查'
     } else if (error instanceof ApiError && error.code === 'DUPLICATE_SIGN_ORDER') {
+      clearCheck()
+      checkError.value = error.message
       await loadRecords()
     }
   } finally {
@@ -126,6 +171,7 @@ async function submit() {
 
 onMounted(async () => {
   await refreshAll()
+  if (loadError.value) return
   const productId = typeof route.query.productId === 'string' ? route.query.productId : ''
   const rawVersion = typeof route.query.version === 'string' ? route.query.version : ''
   if (!productId) return
@@ -145,7 +191,7 @@ onMounted(async () => {
         <h1>我的订购</h1>
         <p>查看客户适当性检查结果，完成本地模拟签约，并查询本人的订购记录。</p>
       </div>
-      <button class="quiet-button" type="button" :disabled="loading" @click="refreshAll">
+      <button class="quiet-button" type="button" :disabled="loading || submitting" @click="refreshAll">
         {{ loading ? '加载中…' : '刷新' }}
       </button>
     </header>
@@ -163,6 +209,7 @@ onMounted(async () => {
             <button
               type="button"
               class="product-card"
+              :disabled="submitting"
               :class="{ selected: selectedKey === signature(product.productId, product.version) }"
               :aria-pressed="selectedKey === signature(product.productId, product.version)"
               @click="selectProduct(product.productId, product.version)"
@@ -189,7 +236,7 @@ onMounted(async () => {
         <p v-if="!selected" class="empty">请从左侧选择一个产品开始检查。</p>
         <template v-else>
           <div class="selected-summary">
-            <strong>{{ check?.productName || selectedProduct?.name || selected.productId }}</strong>
+            <strong>{{ selectedProduct?.name || selected.productId }}</strong>
             <span>
               {{ selectedProduct?.productCode || selected.productId }} · v{{ selected.version }}
             </span>
@@ -262,6 +309,7 @@ onMounted(async () => {
                   <input
                     :id="'confirm-' + document.code"
                     v-model="confirmed"
+                    :disabled="submitting || alreadySigned || !!success"
                     type="checkbox"
                     :value="document.code"
                   />
@@ -342,6 +390,7 @@ onMounted(async () => {
 .selected-summary span { color: var(--muted); font-size: .85rem; }
 .result-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: .75rem; }
 .result-badge { padding: .2rem .6rem; border-radius: 999px; font-size: .85rem; font-weight: 700; background: #e7f2ee; color: var(--pine); }
+.result-badge.warning { background: #fff1cc; color: #784500; border: 1px solid #d39a32; }
 .result-badge.blocked { background: #fde8e5; color: #a03a2f; }
 .risk-pair { color: var(--muted); font-size: .85rem; }
 .check-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0 0 1rem; }

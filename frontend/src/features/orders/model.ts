@@ -104,6 +104,7 @@ export function statusLabel(status: string): string {
 
 export function suitabilityLabel(result: string): string {
   if (result === 'MATCH') return '风险等级匹配'
+  if (result === 'WARNING') return '存在差异，需确认'
   if (result === 'BLOCKED') return '暂不可签约'
   return result
 }
