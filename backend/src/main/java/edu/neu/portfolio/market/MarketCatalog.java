@@ -32,7 +32,7 @@ class MarketCatalog {
                   Optional<ReviewPublications> publications) {
         this.jdbc = jdbc;
         demo = environment.acceptsProfiles(Profiles.of(MarketDemo.PROFILE));
-        review = demo ? null : publications.orElse(null);
+        review = publications.orElse(null);
         views = !demo && review == null;
     }
 
@@ -46,7 +46,7 @@ class MarketCatalog {
         String targets = views ? "portfolio_public_target" : "market_target";
         String snapshot = views ? ", p.approved_fund_count, t.approved_code, t.approved_weight" : "";
         String gate = views ? "AND p.version=p.approved_version AND p.cash=p.approved_cash"
-                : demo ? "AND p.source_label=:source" : "AND p.source_label<>:source";
+                : demo ? "" : "AND p.source_label<>:source";
         String sql = """
                 SELECT p.id,p.code,p.name,p.product_type,p.risk,p.version,p.minimum,p.listed_at,p.source_label,
                        p.strategy,p.feature,p.manager,p.hours,p.fee,p.daily_limit,p.warning,p.benchmark_name,
@@ -64,10 +64,11 @@ class MarketCatalog {
                     (RowCallbackHandler) rs -> {
                         String key = rs.getString("id");
                         var approval = approvals.get(key);
-                        if (review != null && approval == null) return;
+                        boolean sample = demo && MarketDemo.SOURCE.equals(rs.getString("source_label"));
+                        if (!views && !sample && approval == null) return;
                         var candidate = candidates.get(key);
                         if (candidate == null) {
-                            candidate = new Candidate(rs, demo, approval);
+                            candidate = new Candidate(rs, sample, sample ? null : approval);
                             candidates.put(key, candidate);
                         }
                         candidate.add(rs);

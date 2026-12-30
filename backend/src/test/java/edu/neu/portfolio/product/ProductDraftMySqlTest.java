@@ -18,6 +18,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -46,6 +48,7 @@ class ProductDraftMySqlTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    @MockitoSpyBean ProductRepository repository;
 
     @Test
     void createsSavesReloadsAndVersionsOwnDraft() throws Exception {
@@ -100,6 +103,7 @@ class ProductDraftMySqlTest {
         assertEquals(403, mvc.perform(get("/api/products").session(customer.session()))
                 .andReturn().getResponse().getStatus());
 
+        data(importDraft(customer, "STRATEGY", "BALANCED"), 403);
         var advisor1 = login("advisor1");
         var advisor2 = login("advisor2");
         var id = data(create(advisor1, "权限测试组合", "R3", "BALANCED", "BALANCED"), 200)
@@ -160,6 +164,8 @@ class ProductDraftMySqlTest {
         data(update(advisor, balancedId, "修改后的导入组合", "R4", "YUNFAN", "AGGRESSIVE", 1), 200);
 
         var again = data(importDraft(advisor, "STRATEGY", "BALANCED"), 200);
+        assertEquals(1, again.path("version").asInt());
+        assertNotEquals(balanced.path("code"), again.path("code"));
         assertNotEquals(balancedId, again.path("id").asText());
         assertEquals("远山均衡策略", again.path("name").asText());
         assertEquals("R3", again.path("riskLevel").asText());
@@ -191,6 +197,96 @@ class ProductDraftMySqlTest {
         var invalid = importDraft(advisor, "FOF", "MISSING");
         assertEquals(400, invalid.getResponse().getStatus());
         assertEquals("BAD_REQUEST", code(invalid));
+    }
+
+    private List<Integer> counts() {
+        return List.of("portfolio_product", "portfolio_product_config", "portfolio_product_config_fund")
+                .stream().map(table -> jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).toList();
+    }
+
+    private JsonNode catalog(Session advisor) throws Exception {
+        return data(mvc.perform(get("/api/products/catalog").session(advisor.session())).andReturn(), 200);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void staleImportCannotBypassPoolAndLeavesNoRows() throws Exception {
+        var advisor = login("advisor1");
+        var before = counts();
+        var initial = catalog(advisor);
+        assertEquals(6, initial.path("importSources").size());
+        assertEquals(1, jdbc.update("UPDATE fund_pool SET enabled = FALSE WHERE code = '010201' AND enabled = TRUE"));
+        try {
+            var current = catalog(advisor);
+            assertEquals(List.of("INCOME"), codes(current.path("importSources")));
+            assertFalse(codes(current.path("funds")).contains("010201"));
+            var stale = importDraft(advisor, "STRATEGY", "BALANCED");
+            data(stale, 400);
+            assertFalse(json.readTree(stale.getResponse().getContentAsString()).path("requestId").asText().isBlank());
+            data(importDraft(advisor, "FOF", "FOF_GROWTH"), 400);
+            assertEquals(before, counts());
+        } finally {
+            jdbc.update("UPDATE fund_pool SET enabled = TRUE WHERE code = '010201'");
+        }
+        assertEquals(initial, catalog(advisor));
+    }
+
+    @Test
+    void resolvesByCodeEvenWhenAnotherFundSortsFirstAndRejectsMissingRows() throws Exception {
+        var advisor = login("advisor1");
+        jdbc.update("INSERT INTO fund_pool (code,name,category) VALUES ('000001','前置基金','货币类')");
+        jdbc.update("UPDATE fund_pool SET name = '新基金名称', category = '债券类' WHERE code = '010201'");
+        var preview = findImport(catalog(advisor), "STRATEGY", "BALANCED");
+        var imported = data(importDraft(advisor, "STRATEGY", "BALANCED"), 200);
+        assertEquals(preview.path("funds"), imported.path("funds"));
+        var first = imported.path("funds").get(0);
+        assertEquals("010201", first.path("code").asText());
+        assertEquals("25.00", first.path("weight").asText());
+        assertEquals("新基金名称", first.path("name").asText());
+        assertEquals("债券类", first.path("category").asText());
+        jdbc.update("DELETE FROM fund_pool WHERE code = '010201'");
+        assertEquals(List.of("INCOME"), codes(catalog(advisor).path("importSources")));
+        data(importDraft(advisor, "STRATEGY", "BALANCED"), 400);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void failureAfterWritingConfigurationRollsBackAllThreeTables() throws Exception {
+        var advisor = login("advisor1");
+        var before = counts();
+        var reached = new java.util.concurrent.atomic.AtomicBoolean();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertEquals(List.of(before.get(0) + 1, before.get(1) + 1, before.get(2) + 5), counts());
+            reached.set(true);
+            throw new IllegalStateException("Simulated initialization failure");
+        }).when(repository).findConfig(org.mockito.ArgumentMatchers.anyString());
+        data(importDraft(advisor, "STRATEGY", "BALANCED"), 500);
+        assertTrue(reached.get());
+        assertEquals(before, counts());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void onlyOneConcurrentProductPutCanClaimTheVersion() throws Exception {
+        var first = login("advisor1");
+        var second = login("advisor1");
+        var id = data(create(first, "并发编辑测试", "R3", "BALANCED", "BALANCED"), 200).path("id").asText();
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var futures = List.of(first, second).stream().map(actor -> workers.submit(() -> {
+                barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return update(actor, id, actor == first ? "并发编辑甲方" : "并发编辑乙方",
+                        "R3", "BALANCED", "BALANCED", 1).getResponse().getStatus();
+            })).toList();
+            var results = new ArrayList<Integer>();
+            for (var future : futures) results.add(future.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(List.of(200, 409), results.stream().sorted().toList());
+            var detail = data(mvc.perform(get("/api/products/{id}", id).session(first.session())).andReturn(), 200);
+            assertEquals(2, detail.path("version").asInt());
+            assertEquals(results.get(0) == 200 ? "并发编辑甲方" : "并发编辑乙方", detail.path("name").asText());
+        } finally {
+            jdbc.update("DELETE FROM portfolio_product WHERE id = ?", id);
+        }
     }
 
     private record Session(MockHttpSession session, String header, String token) {}

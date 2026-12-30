@@ -5,6 +5,10 @@ import edu.neu.portfolio.identity.CurrentUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +27,13 @@ class ProductController {
 
     ProductController(ProductService products) {
         this.products = products;
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ApiReply<Void>> rejected(ResponseStatusException error, HttpServletRequest request) {
+        var status = HttpStatus.valueOf(error.getStatusCode().value());
+        return ResponseEntity.status(status).body(new ApiReply<>(status.name(), error.getReason(), null,
+                ApiReply.ok(request, null).requestId()));
     }
 
     @GetMapping

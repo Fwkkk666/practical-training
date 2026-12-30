@@ -1,12 +1,12 @@
 # 组合产品管理子系统
 
-基金投顾中台实训。仓库包含 Vue 前端、Spring Boot 后端，以及 MySQL 的迁移和本地启动配置。模块路径、权限和 API 见 [联调约定](docs/integration.md)。
+首次运行请先看 [启动与演示说明](启动与演示说明.md)。基金投顾中台实训。仓库包含 Vue 前端、Spring Boot 后端，以及 MySQL 的迁移和本地启动配置。模块路径、权限和 API 见 [联调约定](docs/integration.md)。
 
 基金配置（#3）：投顾在产品草稿中点击“下一步：配置基金”，即可搜索可选基金、增删成分、设置权重、查看自动计算的现金并保存。配置支持刷新回显、版本冲突提示及送审条件校验，详见 [#3 接口与联调](docs/integration.md#3-基金配置)。
 
 ## Docker 快速启动
 
-准备 Git、已运行的 Docker 和 Docker Compose v2 或更新版本。首次构建需要联网。
+解压源码后，在包含 compose.yaml 的目录打开终端。准备已运行的 Docker 和 Docker Compose v2 或更新版本。首次构建需要联网。
 
 ```sh
 docker compose up --build -d
@@ -73,7 +73,7 @@ npm run dev
 | 投顾 | `advisor1`、`advisor2` | 产品草稿、基金配置 |
 | 审核员 | `ops1` | 产品审核，运营初审 |
 | 审核员 | `committee1` | 产品审核，投委会终审 |
-| 客户 | `customer1`、`customer2` | 产品专区、我的订购 |
+| 客户 | `customer1`、`customer2` | 产品专区、我的订购、我的签约记录 |
 
 登录客户账号后进入 [产品专区](docs/market.md)，可验证产品筛选、区间收益、本人报告权限及签约入口传参。
 

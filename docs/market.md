@@ -27,7 +27,7 @@
 
 | 启动环境 | 专区数据来源 |
 | --- | --- |
-| 仅启用 `demo`，未启用 `integration` | 仅显示独立样例，按样例定义核对各只基金和权重。 |
+| 仅启用 `demo`，未启用 `integration` | 展示独立样例和审核上架产品。样例按预设成分核对，审核产品按发布快照核对版本、现金和逐只基金。 |
 | 启用 `integration`，同一应用有 #4 | `ReviewPublications` 调用 #4 的 `PublishedProducts.list()`，再与 #4 事务写入的 `market_product`、`market_target` 逐项比对。可配合 `demo,integration` 初始化实训账号，此时 MarketDemo 不写入样例。 |
 | 无 #4 且未启用独立样例 | 消费 `portfolio_public_product` 和 `portfolio_public_target`。缺表或列不符合时返回 503，服务日志指出视图依赖。不会回退到示例。 |
 
@@ -46,7 +46,7 @@
 
 按根目录 README 配置独立 `*_test` 库后，在 backend 下执行 `./mvnw test`。前端执行 `npm run build`、`npm test` 和 `npm run test:e2e`。独立专区用例使用 demo 样例。
 
-跨模块用例需要单独的本地测试库和同时包含 #2 至 #6 的应用。使用 `demo,integration`，保留现有路由与授权，在页面映射中为 market 指定 MarketPage。将 PW_BASE_URL 指向本机集成前端。在 frontend 下执行下列命令。测试会创建、发布并停售一个实训产品，只进入适当性预检，不提交订单。
+跨模块用例需要单独的本地测试库和同时包含 #2 至 #6 的应用。使用 `demo` 或 `demo,integration`，保留现有路由与授权，在页面映射中为 market 指定 MarketPage。将 PW_BASE_URL 指向本机集成前端。在 frontend 下执行下列命令。测试会创建、发布并停售一个实训产品，只进入适当性预检，不提交订单。
 
 ```sh
 PW_MARKET_INTEGRATION=1 PW_BASE_URL=http://127.0.0.1:18755 npm run test:e2e -- market.integration.e2e.ts --project=1440-no-preference

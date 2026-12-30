@@ -70,6 +70,16 @@ class ProductRepository {
                 id, ownerId, expectedVersion);
     }
 
+    List<ProductDtos.FundOption> availableFunds(boolean lock) {
+        return jdbc.query("""
+                SELECT code, name, category FROM fund_pool
+                 WHERE enabled = TRUE AND authorized AND admission_ready AND risk_level BETWEEN 1 AND 5
+                   AND TRIM(name) <> '' AND TRIM(category) <> ''
+                 ORDER BY code
+                """ + (lock ? " FOR SHARE" : ""),
+                (rs, row) -> new ProductDtos.FundOption(rs.getString(1), rs.getString(2), rs.getString(3)));
+    }
+
     StoredConfig findConfig(String productId) {
         var cash = jdbc.query("SELECT cash_weight FROM portfolio_product_config WHERE product_id = ?",
                         (rs, row) -> rs.getBigDecimal(1), productId)

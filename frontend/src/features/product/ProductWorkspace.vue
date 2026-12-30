@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { ApiError } from '../../api'
+import { permissions } from '../session/model'
+import { useSession } from '../session/store'
+import { productsApi } from './api'
 import AdvisorReview from '../review/AdvisorReview.vue'
 import type { Detail } from '../review/model'
-import { productsApi } from './api'
 import {
   type Catalog, type ImportOption, type ProductDetail, type ProductForm, type ProductSummary,
   horizonLabel, importTypeLabel, isEditable, nameLength, normalizeProductForm, requirementLabel, riskLabel, riskLevels,
@@ -12,44 +14,50 @@ import {
 } from './model'
 
 const route = useRoute()
+const session = useSession()
 const catalog = ref<Catalog | null>(null)
 const products = ref<ProductSummary[]>([])
 const selected = ref<ProductDetail | null>(null)
 const mode = ref<'idle' | 'edit' | 'create' | 'import'>('idle')
 const loading = ref(true)
-const busy = ref(false)
+const reading = ref(false)
+const writing = ref(false)
+const busy = computed(() => reading.value || writing.value)
+const conflict = ref(false)
 const importingCode = ref('')
 const error = ref('')
 const notice = ref('')
+const nameInput = ref<HTMLInputElement>()
+const reloadButton = ref<HTMLButtonElement>()
+const panel = ref<HTMLElement>()
 const form = reactive<ProductForm>({ name: '', riskLevel: 'R3', strategyCode: '', featureCode: '' })
 const feature = computed(() => catalog.value?.features.find(item => item.code === form.featureCode))
+const baseline = ref<ProductForm>({ ...form })
+const permitted = computed(() => session.hasPermission(permissions.product))
+const editable = computed(() => !selected.value || isEditable(selected.value.status))
+const canStart = computed(() => permitted.value && !!catalog.value && !busy.value)
+const canEdit = computed(() => permitted.value && editable.value &&
+  (mode.value === 'create' || (mode.value === 'edit' && !!selected.value)))
+const dirty = computed(() => (Object.keys(form) as (keyof ProductForm)[])
+  .some(key => form[key] !== baseline.value[key]))
 
-const canEdit = computed(() => mode.value === 'create' || (mode.value === 'edit' && !!selected.value && isEditable(selected.value.status)))
-const dirty = computed(() => !!selected.value && (Object.keys(form) as (keyof ProductForm)[])
-  .some(key => form[key] !== selected.value?.[key]))
 const importGroups = ['STRATEGY', 'FOF']
 
 function messageOf(failure: unknown): string {
-  return failure instanceof ApiError ? failure.message : '服务暂不可用，请稍后重试'
+  if (!(failure instanceof ApiError)) return '服务暂不可用，请稍后重试'
+  const details = ('data' in failure ? failure.data : null) as { errors?: { message: string }[] } | null
+  const reason = details?.errors?.[0]?.message
+  return failure.message + (reason && !failure.message.includes(reason) ? '，' + reason : '') +
+    (failure.requestId ? '（requestId：' + failure.requestId + '）' : '')
 }
 
 function sourcesOf(type: string): ImportOption[] {
   return catalog.value?.importSources.filter(source => source.type === type) ?? []
 }
 
-function fillForm(product: ProductForm) {
-  form.name = product.name
-  form.riskLevel = product.riskLevel
-  form.strategyCode = product.strategyCode
-  form.featureCode = product.featureCode
-}
-
-function defaultForm() {
-  const strategy = catalog.value?.strategies[0]
-  form.name = ''
-  form.riskLevel = strategy?.riskLevel ?? 'R3'
-  form.strategyCode = strategy?.code ?? ''
-  form.featureCode = strategy?.featureCode ?? catalog.value?.features[0]?.code ?? ''
+function fillForm({ name, riskLevel, strategyCode, featureCode }: ProductForm) {
+  baseline.value = { name, riskLevel, strategyCode, featureCode }
+  Object.assign(form, baseline.value)
 }
 
 function clearMessages() {
@@ -57,7 +65,19 @@ function clearMessages() {
   notice.value = ''
 }
 
+function confirmDiscard() {
+  return !dirty.value || window.confirm('有未保存的内容，确定放弃这些修改吗？')
+}
+
+onBeforeRouteLeave(to => to.name === 'login' || to.name === 'forbidden' || !session.user ||
+  (!writing.value && confirmDiscard()))
+
+function focusEditor() {
+  nextTick(() => (conflict.value ? reloadButton.value : canEdit.value ? nameInput.value : panel.value)?.focus())
+}
+
 function applySaved(saved: ProductDetail) {
+  conflict.value = false
   selected.value = saved
   fillForm(saved)
   mode.value = 'edit'
@@ -70,45 +90,60 @@ function submitted(detail: Detail) {
   notice.value = '送审成功，等待运营初审'
 }
 
+async function readLatest(id: string) {
+  applySaved(await productsApi.get(id))
+}
+
 async function openProduct(id: string) {
-  if (busy.value) return
-  busy.value = true
+  if (busy.value || !permitted.value) return
+  if (conflict.value && selected.value?.id === id) {
+    if (!window.confirm('重新加载会丢弃本地输入，确定读取最新版本吗？')) return
+  } else if (!confirmDiscard()) return
+  reading.value = true
   clearMessages()
   try {
-    const detail = await productsApi.get(id)
-    selected.value = detail
-    products.value = products.value.map(item => item.id === id ? detail : item)
-    fillForm(detail)
-    mode.value = 'edit'
+    await readLatest(id)
   } catch (failure) {
     error.value = messageOf(failure)
   } finally {
-    busy.value = false
+    reading.value = false
+    if (!loading.value) focusEditor()
   }
 }
 
 function startCreate() {
-  if (!catalog.value || busy.value) return
+  if (!canStart.value || !confirmDiscard()) return
   clearMessages()
+  conflict.value = false
   selected.value = null
-  defaultForm()
+  const strategy = catalog.value?.strategies[0]
+  fillForm({ name: '', riskLevel: strategy?.riskLevel ?? 'R3', strategyCode: strategy?.code ?? '',
+    featureCode: strategy?.featureCode ?? catalog.value?.features[0]?.code ?? '' })
   mode.value = 'create'
+  focusEditor()
 }
 
 function startImport() {
-  if (!catalog.value || busy.value) return
+  if (!canStart.value || !confirmDiscard()) return
   clearMessages()
+  selected.value = null
+  conflict.value = false
+  fillForm(form)
   mode.value = 'import'
+  focusEditor()
 }
 
 function cancel() {
+  if (busy.value || conflict.value) return
   clearMessages()
-  if (selected.value) {
+  if (selected.value && editable.value) {
     fillForm(selected.value)
-    mode.value = 'edit'
   } else {
+    selected.value = null
     mode.value = 'idle'
+    fillForm(form)
   }
+  focusEditor()
 }
 
 function onStrategyChange() {
@@ -119,48 +154,52 @@ function onStrategyChange() {
   }
 }
 
+function writeFailed(failure: unknown) {
+  if (selected.value && failure instanceof ApiError && failure.status === 409) conflict.value = true
+  error.value = messageOf(failure)
+}
+
 async function save() {
-  if (busy.value || !catalog.value) return
+  if (busy.value || !canEdit.value || conflict.value || !catalog.value) return
   clearMessages()
   const invalid = validateProductForm(form)
   if (invalid) {
     error.value = invalid
+    focusEditor()
     return
   }
-  busy.value = true
+  writing.value = true
   try {
     const payload = normalizeProductForm(form)
-    let saved: ProductDetail
-    if (mode.value === 'create') {
-      saved = await productsApi.create(payload)
-    } else {
-      const editing = selected.value
-      if (!editing || !isEditable(editing.status)) return
-      saved = await productsApi.update(editing.id, { ...payload, version: editing.version })
-    }
+    const editing = selected.value
+    const saved = editing
+      ? await productsApi.update(editing.id, { ...payload, version: editing.version })
+      : await productsApi.create(payload)
     applySaved(saved)
     notice.value = '草稿已保存'
   } catch (failure) {
-    error.value = messageOf(failure)
+    writeFailed(failure)
   } finally {
-    busy.value = false
+    writing.value = false
+    focusEditor()
   }
 }
 
 async function importSource(source: ImportOption) {
-  if (busy.value) return
-  busy.value = true
-  importingCode.value = `${source.type}:${source.code}`
+  if (!canStart.value || mode.value !== 'import') return
+  writing.value = true
+  importingCode.value = source.type + ':' + source.code
   clearMessages()
   try {
     const saved = await productsApi.importSource(source.type, source.code)
     applySaved(saved)
-    notice.value = `已从“${source.name}”导入为草稿`
+    notice.value = '已从“' + source.name + '”导入为草稿'
   } catch (failure) {
     error.value = messageOf(failure)
   } finally {
-    busy.value = false
+    writing.value = false
     importingCode.value = ''
+    focusEditor()
   }
 }
 
@@ -189,8 +228,8 @@ onMounted(async () => {
         <p class="product-lead">创建组合产品草稿，或从策略组合、FOF 样例导入。</p>
       </div>
       <div class="product-heading-actions">
-        <button type="button" class="primary-button" :disabled="busy || !catalog" @click="startCreate">新建草稿</button>
-        <button type="button" class="quiet-button" :disabled="busy || !catalog" @click="startImport">导入样例</button>
+        <button type="button" class="primary-button" :disabled="!canStart" @click="startCreate">新建草稿</button>
+        <button type="button" class="quiet-button" :disabled="!canStart" @click="startImport">导入样例</button>
       </div>
     </header>
 
@@ -207,14 +246,14 @@ onMounted(async () => {
             <button type="button" class="product-list-item" :class="{ active: item.id === selected?.id }"
               :aria-pressed="item.id === selected?.id" :disabled="busy" @click="openProduct(item.id)">
               <span class="product-list-name">{{ item.name }}</span>
-              <span class="product-list-meta">{{ item.code }} · {{ riskLabel(item.riskLevel) }}</span>
+              <span class="product-list-meta">{{ item.code }} · {{ riskLabel(item.riskLevel) }} · v{{ item.version }}</span>
               <span class="product-status" :data-status="item.status">{{ statusLabel(item.status) }}</span>
             </button>
           </li>
         </ul>
       </aside>
 
-      <section class="product-panel" aria-live="polite">
+      <section ref="panel" class="product-panel" tabindex="-1" aria-live="polite">
         <template v-if="mode === 'import'">
           <div class="product-panel-head">
             <div>
@@ -227,6 +266,7 @@ onMounted(async () => {
           <div class="import-groups">
             <section v-for="group in importGroups" :key="group">
               <h3>{{ importTypeLabel(group) }}</h3>
+              <p v-if="!sourcesOf(group).length" class="product-muted">当前没有符合准入条件的样例。</p>
               <div class="import-list">
                 <article v-for="source in sourcesOf(group)" :key="source.type + ':' + source.code" class="import-card">
                   <div>
@@ -237,7 +277,7 @@ onMounted(async () => {
                       {{ source.funds.map(fund => `${fund.name} ${fund.weight}%`).join('、') || '暂无初始基金' }}
                     </p>
                   </div>
-                  <button type="button" class="quiet-button" :disabled="busy" @click="importSource(source)">
+                  <button type="button" class="quiet-button" :disabled="!canStart" @click="importSource(source)">
                     {{ importingCode === `${source.type}:${source.code}` ? '正在导入…' : '导入为草稿' }}
                   </button>
                 </article>
@@ -265,7 +305,7 @@ onMounted(async () => {
 
           <form class="product-form" novalidate @submit.prevent="save">
             <label for="product-name">产品名称</label>
-            <input id="product-name" v-model="form.name" name="name" type="text" maxlength="30"
+            <input ref="nameInput" id="product-name" v-model="form.name" name="name" type="text" maxlength="30"
               autocomplete="off" :disabled="!canEdit || busy" placeholder="4 到 20 个字符" />
             <small class="product-hint">{{ nameLength(form.name) }}/20（去除首尾空白后）</small>
 
@@ -297,18 +337,20 @@ onMounted(async () => {
               <span>版本：{{ selected.version }}</span>
             </div>
             <div class="product-form-actions">
-              <button v-if="canEdit" type="submit" class="primary-button" :disabled="busy">
+              <button v-if="conflict && selected" ref="reloadButton" type="button" class="primary-button"
+                :disabled="busy" @click="openProduct(selected.id)">重新加载最新版本</button>
+              <button v-else-if="canEdit" type="submit" class="primary-button" :disabled="busy">
                 {{ busy ? '正在保存…' : '保存草稿' }}
               </button>
-              <button type="button" class="quiet-button" :disabled="busy" @click="cancel">
-                {{ mode === 'create' ? '取消' : '恢复' }}
+              <button v-if="!conflict" type="button" class="quiet-button" :disabled="busy" @click="cancel">
+                {{ !editable ? '关闭详情' : mode === 'create' ? '取消' : '恢复' }}
               </button>
             </div>
           </form>
 
           <section v-if="selected" class="product-config" aria-label="已保存的基金配置">
             <h3>已保存的基金配置</h3>
-            <RouterLink :to="{ name: 'portfolio', query: { productId: selected.id } }">
+            <RouterLink v-if="session.hasPermission(permissions.portfolio) && !busy && !conflict" :to="{ name: 'portfolio', query: { productId: selected.id } }">
               {{ canEdit ? '下一步：配置基金 →' : '查看基金配置 →' }}
             </RouterLink>
             <p v-if="!selected.funds.length" class="product-muted">
@@ -324,14 +366,14 @@ onMounted(async () => {
               <p class="config-cash">现金比例 <strong>{{ selected.cashWeight }}%</strong></p>
             </template>
           </section>
-          <AdvisorReview v-if="selected" :key="selected.id" :product="selected" :dirty="dirty" :busy="busy"
-            @submitted="submitted" @submitting="busy = $event" @reload="openProduct(selected.id)" />
+          <AdvisorReview v-if="selected" :key="selected.id" :product="selected" :dirty="dirty || conflict" :busy="busy"
+            @submitted="submitted" @submitting="writing = $event" @reload="openProduct(selected.id)" />
         </template>
 
         <div v-else class="product-empty">
           <h2>开始创建产品草稿</h2>
           <p class="product-muted">从左侧选择一个产品，或者新建草稿、导入样例。</p>
-          <button type="button" class="primary-button" :disabled="!catalog || busy" @click="startCreate">
+          <button type="button" class="primary-button" :disabled="!canStart" @click="startCreate">
             新建草稿
           </button>
         </div>
@@ -373,6 +415,8 @@ onMounted(async () => {
   gap: 0.65rem;
   flex-wrap: wrap;
 }
+.product-workspace { overflow-wrap: anywhere; }
+.product-panel:focus-visible { outline: 2px solid var(--pine); }
 .product-message {
   margin: 0 0 1rem;
   padding: 0.8rem 1rem;
@@ -507,6 +551,7 @@ onMounted(async () => {
 .product-form {
   display: grid;
   gap: 0.4rem;
+  grid-template-columns: minmax(0, 1fr);
   max-width: 32rem;
   margin-top: 1rem;
 }
@@ -516,8 +561,10 @@ onMounted(async () => {
   color: var(--ink);
   margin-top: 0.55rem;
 }
+.product-form textarea,
 .product-form input,
 .product-form select {
+  min-width: 0;
   width: 100%;
   min-height: 2.9rem;
   padding: 0.55rem 0.75rem;

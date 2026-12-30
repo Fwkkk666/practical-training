@@ -11,13 +11,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.util.ReflectionUtils;
 
 /** #4 is optional on the standalone branch. Only invoke its public read API, through the Spring proxy. */
 @Component
-@Profile("!demo | integration")
 @ConditionalOnClass(name = "edu.neu.portfolio.review.PublishedProducts")
 class ReviewPublications {
     private final Object source;

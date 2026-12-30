@@ -154,7 +154,7 @@ const terms = computed(() => product.value?.terms)
           <button :disabled="page >= pages" aria-label="下一页" @click="page++">›</button>
         </nav>
       </template>
-      <small class="data-note" v-if="catalog?.items.length">{{ catalog.items[0].product.source }}</small>
+      <small class="data-note" v-if="catalog?.items.length">实训数据仅供演示。请选取投委会已上架的产品进行模拟签约。</small>
     </aside>
     <div class="detail" aria-live="polite">
       <button v-if="requested" class="back" @click="resetSelection">‹　返回产品列表</button>

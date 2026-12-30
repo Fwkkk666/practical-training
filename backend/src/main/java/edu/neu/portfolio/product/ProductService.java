@@ -25,7 +25,7 @@ class ProductService {
 
     @Transactional(readOnly = true)
     ProductDtos.Catalog options() {
-        return catalog.options();
+        return catalog.options(products.availableFunds(false));
     }
 
     @Transactional(readOnly = true)
@@ -58,6 +58,10 @@ class ProductService {
 
     @Transactional
     ProductDtos.ProductDetail update(String id, ProductDtos.UpdateRequest request, CurrentUser user) {
+        var current = products.findOwned(id, user.id()).orElseThrow(ProductRules::notFound);
+        if (!ProductRules.isEditable(current.status()) || current.version() != request.version()) {
+            throw ProductRules.conflict("产品已变更或当前状态不可编辑，请重新加载最新版本");
+        }
         var name = ProductRules.normalizeName(request.name());
         var riskLevel = ProductRules.normalizeRiskLevel(request.riskLevel());
         var strategyCode = normalizeCode(request.strategyCode());
@@ -66,10 +70,7 @@ class ProductService {
         catalog.feature(featureCode).orElseThrow(() -> ProductRules.badRequest("产品特征模板不存在"));
         int changed = products.updateDraft(id, user.id(), name, riskLevel, strategyCode, featureCode,
                 request.version(), now());
-        if (changed == 0) {
-            products.findOwned(id, user.id()).orElseThrow(ProductRules::notFound);
-            throw ProductRules.conflict("产品已变更或当前状态不可编辑");
-        }
+        if (changed != 1) throw ProductRules.conflict("产品已变更，请重新加载最新版本");
         return detail(products.findOwned(id, user.id()).orElseThrow(ProductRules::notFound));
     }
 
@@ -84,10 +85,10 @@ class ProductService {
         var name = ProductRules.normalizeName(source.name());
         var now = now();
         var row = new ProductRepository.ProductRow(UUID.randomUUID().toString(), newProductCode(),
-                user.id(), name, catalog.riskLevel(source), strategy.code(), strategy.featureCode(),
+                user.id(), name, strategy.riskLevel(), strategy.code(), strategy.featureCode(),
                 "DRAFT", 1, source.type(), source.code(), now, now);
         products.insert(row);
-        var snapshot = catalog.snapshot(source);
+        var snapshot = catalog.resolve(strategy, products.availableFunds(true));
         portfolios.initializeConfiguration(row.id(), snapshot.funds().stream()
                 .map(fund -> new Allocation(fund.code(), fund.weight())).toList());
         return detail(row);
