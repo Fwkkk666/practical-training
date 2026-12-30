@@ -66,7 +66,7 @@ test('keyboard login, navigation, refresh, logout and session rotation', async (
   })
   await enterCredentials(page, 'advisor1')
   await page.getByLabel('密码').press('Enter')
-  await expect(page.getByRole('heading', { name: '产品草稿' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '产品草稿', level: 1, exact: true })).toBeVisible()
   expect(loginPosts).toBe(1)
   const loggedIn = (await context.cookies()).find(cookie => cookie.name === 'PORTFOLIO_SESSION')
   expect(Boolean(loggedIn && preLogin && loggedIn.value !== preLogin.value)).toBe(true)

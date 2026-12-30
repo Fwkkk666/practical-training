@@ -11,9 +11,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProductCatalogTest {
     private final ProductCatalog catalog = new ProductCatalog();
 
+    private ProductDtos.Catalog options() {
+        return catalog.options(List.of(
+                new ProductDtos.FundOption("010201", "测试一", "权益类"),
+                new ProductDtos.FundOption("010202", "测试二", "权益类"),
+                new ProductDtos.FundOption("010203", "测试三", "债券类"),
+                new ProductDtos.FundOption("010204", "测试四", "债券类"),
+                new ProductDtos.FundOption("010205", "测试五", "货币类")));
+    }
+
     @Test
     void exposesConfirmedLocalSamples() {
-        var options = catalog.options();
+        var options = options();
         assertEquals(List.of("010201", "010202", "010203", "010204", "010205"),
                 options.funds().stream().map(ProductDtos.FundOption::code).toList());
         assertEquals(List.of("BALANCED", "INCOME", "DIVIDEND", "YUNFAN"),
@@ -31,7 +40,7 @@ class ProductCatalogTest {
 
     @Test
     void computesExactCashAndOmitsZeroWeightFunds() {
-        var options = catalog.options();
+        var options = options();
         for (var source : options.importSources()) {
             var sum = source.funds().stream().map(fund -> new BigDecimal(fund.weight()))
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
