@@ -12,5 +12,8 @@ it('renders decimal rates without treating missing observations as zero', () => 
 
 it('groups yuan while retaining cents', () => {
   expect(money('100000.00')).toBe('100,000')
+  expect(money('100000000000000.01')).toBe('100,000,000,000,000.01')
+  expect(money('9999999999999999.99')).toBe('9,999,999,999,999,999.99')
+  expect(money('10000.10')).toBe('10,000.10')
   expect(money('9999.99')).toBe('9,999.99')
 })

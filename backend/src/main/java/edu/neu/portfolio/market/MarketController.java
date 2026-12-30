@@ -30,6 +30,12 @@ class MarketController {
         return ApiError.BAD_REQUEST.response(request);
     }
 
+    @ExceptionHandler(MarketCatalog.MissingProjection.class)
+    ResponseEntity<ApiReply<Void>> unavailable(MarketCatalog.MissingProjection error, HttpServletRequest request) {
+        org.slf4j.LoggerFactory.getLogger(MarketController.class).error(error.getMessage(), error);
+        return ApiError.DATABASE_UNAVAILABLE.response(request);
+    }
+
     @GetMapping
     ApiReply<MarketService.Page> list(@RequestParam(defaultValue = "") String q,
                                       @RequestParam(defaultValue = "") String risk,

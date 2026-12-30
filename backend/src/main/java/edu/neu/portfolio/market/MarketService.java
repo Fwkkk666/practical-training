@@ -28,49 +28,34 @@ class MarketService {
     record Detail(Product product, Terms terms, Performance.Summary summary, String period,
                   Performance.Interval performance, Allocation target, Allocation report) {}
 
-    private static final String PUBLISHED = """
-            FROM market_product
-            WHERE status = 'LISTED' AND version = synced_version AND materials_ready AND sale_open
-              AND listed_at <= CURRENT_DATE AND effective_at <= CURRENT_DATE
-            """;
     private final NamedParameterJdbcTemplate jdbc;
+    private final MarketCatalog catalog;
 
-    MarketService(NamedParameterJdbcTemplate jdbc) {
+    MarketService(NamedParameterJdbcTemplate jdbc, MarketCatalog catalog) {
         this.jdbc = jdbc;
-    }
-
-    private static Product product(ResultSet rs, int index) throws SQLException {
-        return new Product(rs.getString("id"), rs.getString("code"), rs.getString("name"),
-                rs.getString("product_type"), rs.getString("risk"), rs.getInt("version"),
-                rs.getBigDecimal("minimum").toPlainString(), rs.getObject("listed_at", LocalDate.class),
-                rs.getString("source_label"));
+        this.catalog = catalog;
     }
 
     Page list(String q, String risk, int page, int size) {
-        var filter = PUBLISHED + """
-                AND (:risk = '' OR risk = :risk)
-                AND (LOCATE(:q, name) > 0 OR LOCATE(:q, code) > 0)
-                """;
-        var params = Map.of("risk", risk, "q", q, "size", size, "offset", (page - 1) * size);
-        long total = jdbc.queryForObject("SELECT COUNT(*) " + filter, params, Long.class);
-        var products = jdbc.query("SELECT * " + filter + " ORDER BY code LIMIT :size OFFSET :offset",
-                params, MarketService::product);
-        if (products.isEmpty()) return new Page(page, size, total, List.of());
+        var visible = catalog.visible("", q, risk);
+        var products = visible.stream().skip((long) (page - 1) * size).limit(size)
+                .map(MarketCatalog.Published::product).toList();
+        if (products.isEmpty()) return new Page(page, size, visible.size(), List.of());
         var rows = history(products.stream().map(Product::id).toList());
         var cards = products.stream().map(p ->
                 new Card(p, Performance.summary(rows.getOrDefault(p.id(), List.of())))).toList();
-        return new Page(page, size, total, cards);
+        return new Page(page, size, visible.size(), cards);
     }
 
     private Map<String, List<Performance.Valuation>> history(List<String> ids) {
         Map<String, List<Performance.Valuation>> result = new HashMap<>();
         jdbc.query("""
                 SELECT v.product_id, v.valued_at, v.nav, v.benchmark
-                FROM market_valuation v JOIN market_product p ON p.id = v.product_id
+                FROM market_valuation v JOIN %s p ON p.id = v.product_id
                 WHERE v.product_id IN (:ids) AND v.segment = p.current_segment
                   AND v.valued_at BETWEEN p.listed_at AND CURRENT_DATE
                 ORDER BY v.product_id, v.valued_at
-                """, Map.of("ids", ids), (RowCallbackHandler) rs ->
+                """.formatted(catalog.products()), Map.of("ids", ids), (RowCallbackHandler) rs ->
                 result.computeIfAbsent(rs.getString("product_id"), k -> new ArrayList<>()).add(
                         new Performance.Valuation(rs.getObject("valued_at", LocalDate.class),
                                 rs.getBigDecimal("nav"), rs.getBigDecimal("benchmark"))));
@@ -78,22 +63,11 @@ class MarketService {
     }
 
     Detail detail(String id, String period, String customerId) {
-        record Published(Product product, Terms terms, LocalDate date, String cash) {}
-        var row = jdbc.query("SELECT * " + PUBLISHED + " AND id = :id", Map.of("id", id),
-                (rs, i) -> new Published(product(rs, i), new Terms(rs.getString("strategy"),
-                        rs.getString("feature"), rs.getString("manager"), rs.getString("hours"),
-                        rs.getString("fee"), rs.getBigDecimal("daily_limit").toPlainString(),
-                        rs.getString("warning"), rs.getString("benchmark_name")),
-                        rs.getObject("effective_at", LocalDate.class), rs.getString("cash")))
-                .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        var funds = jdbc.query("""
-                SELECT code, name, category, weight FROM market_target
-                WHERE product_id = :id AND version = :version ORDER BY code
-                """, Map.of("id", id, "version", row.product().version()), MarketService::fund);
+        var row = catalog.visible(id, "", "").stream().filter(p -> id.equals(p.product().id()))
+                .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         var rows = history(List.of(id)).getOrDefault(id, List.of());
         return new Detail(row.product(), row.terms(), Performance.summary(rows), period,
-                Performance.interval(rows, period), new Allocation(row.date(), row.cash(), funds),
-                report(id, customerId));
+                Performance.interval(rows, period), row.target(), report(id, customerId));
     }
 
     private static Fund fund(ResultSet rs, int index) throws SQLException {

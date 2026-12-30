@@ -49,4 +49,8 @@ export function pct(value: Decimal | undefined, signed = true) {
 export function direction(value: Decimal) {
   return Number(value) > 0 ? 'gain' : Number(value) < 0 ? 'loss' : ''
 }
-export const money = (value: string) => Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+export function money(value: string) {
+  const [yuan, cents = ''] = value.split('.')
+  const grouped = yuan.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return cents && cents !== '00' ? grouped + '.' + cents : grouped
+}

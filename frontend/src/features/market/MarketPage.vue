@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../../api'
 import { permissions } from '../session/model'
@@ -20,8 +20,10 @@ const period = ref<Period>('3m')
 const tabs = ['目标配置', '我的持仓报告', '策略介绍', '交易规则']
 const tab = ref(0)
 const retry = ref(0)
+const refreshList = ref(0)
+const failedSelection = ref('')
 const requested = computed(() => typeof route.query.id === 'string' ? route.query.id : '')
-const selected = computed(() => requested.value || catalog.value?.items[0]?.product.id)
+const selected = computed(() => requested.value || failedSelection.value || catalog.value?.items[0]?.product.id)
 const pages = computed(() => catalog.value ? Math.max(1, Math.ceil(catalog.value.total / catalog.value.size)) : 1)
 
 function message(error: unknown) {
@@ -37,9 +39,17 @@ function windowTop() {
 function resetSelection() {
   if (requested.value) void router.replace({ name: 'market' })
 }
+// 刷新目录时保留失败产品的提示，避免桌面默认选中补位产品并显示新的签约入口。
+function invalidate(id: string, reason: string) {
+  failedSelection.value = id
+  product.value = undefined
+  detailError.value = reason
+  refreshList.value++
+}
+watch([q, risk, page, requested, retry], () => { failedSelection.value = '' })
 watch([q, risk], () => { page.value = 1; resetSelection() })
 watch(page, resetSelection)
-watch([q, risk, page, retry], ([name, level, index], previous, onCleanup) => {
+watch([q, risk, page, retry, refreshList], ([name, level, index], previous, onCleanup) => {
   const controller = new AbortController()
   listError.value = ''
   loading.value = true
@@ -69,9 +79,44 @@ watch([selected, period, retry], async ([id, range], _, onCleanup) => {
     const response = await detail(id, range, controller.signal)
     if (!controller.signal.aborted) product.value = response
   } catch (error) {
-    if (!controller.signal.aborted) detailError.value = message(error)
+    if (controller.signal.aborted) return
+    if (error instanceof ApiError && error.status === 404) invalidate(id, message(error))
+    else detailError.value = message(error)
   }
 }, { immediate: true })
+const checking = ref(false)
+let check: AbortController | undefined
+function cancelCheck() {
+  check?.abort()
+  check = undefined
+  checking.value = false
+}
+watch([q, risk, page, requested, selected, period, retry], cancelCheck, { flush: 'sync' })
+onBeforeUnmount(cancelCheck)
+
+async function openOrders() {
+  const current = product.value?.product
+  if (!current || checking.value || !session.hasPermission(permissions.orders)) return
+  const controller = new AbortController()
+  check = controller
+  checking.value = true
+  try {
+    const fresh = await detail(current.id, period.value, controller.signal)
+    if (controller.signal.aborted) return
+    if (fresh.product.id !== current.id || fresh.product.version !== current.version) {
+      invalidate(current.id, '产品版本已更新，请刷新后重新确认')
+      return
+    }
+    await router.push({ name: 'orders', query: { productId: current.id, version: current.version } })
+  } catch (error) {
+    if (controller.signal.aborted) return
+    invalidate(current.id, error instanceof ApiError && error.status === 404
+      ? '产品不存在或暂未开放，请刷新后重试' : '暂时无法核实产品状态，请刷新后重试')
+  } finally {
+    if (check === controller) cancelCheck()
+  }
+}
+
 const info = computed(() => product.value?.product)
 const stats = computed(() => product.value?.summary)
 const result = computed(() => product.value?.performance)
@@ -122,8 +167,8 @@ const terms = computed(() => product.value?.terms)
           <div class="headline">
             <div><h2>{{ info.name }} <span :class="['badge', info.risk]">{{ info.risk }} {{ risks[info.risk] }}</span></h2>
               <small>{{ info.code }} · {{ info.type }} · {{ info.listedAt }} 上架</small></div>
-            <RouterLink v-if="session.hasPermission(permissions.orders)" class="primary-button"
-              :to="{ name:'orders', query: { productId: info.id, version: info.version } }">模拟签约　→</RouterLink>
+            <button v-if="session.hasPermission(permissions.orders)" class="primary-button"
+              :disabled="checking" @click="openOrders">{{ checking ? '正在核实…' : '模拟签约　→' }}</button>
           </div>
           <div class="metrics">
             <div><small>近一年收益率</small><b :class="direction(stats.year)">{{ pct(stats.year) }}</b></div>

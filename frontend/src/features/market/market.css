@@ -11,11 +11,11 @@ h2 { font-size:24px; margin:0 }
 .data-note { display:block; text-align:center; margin:0 0 14px }
 i { display:inline-block; width:8px; height:8px; border-radius:50% }
 .empty button { color:var(--pine); margin-left:8px; text-decoration:underline }
-button,input,select { font:inherit; color:inherit }
+button:not(.primary-button),input,select { font:inherit; color:inherit }
 button,select,a { cursor:pointer }
-button { border:0; background:transparent; padding:0 }
+button:not(.primary-button) { border:0; background:transparent; padding:0 }
 button:disabled { opacity:.35; cursor:default }
-button:hover:not(:disabled) { color:var(--pine) }
+button:hover:not(:disabled,.primary-button) { color:var(--pine) }
 a { text-decoration:none } .item { color:inherit }
 small,.source,.notice { font-size:12px; color:var(--muted); font-weight:400 }
 .panel { background:white; border:1px solid var(--line); border-radius:16px; box-shadow:0 3px 10px #1d335105; overflow:hidden }
@@ -37,7 +37,7 @@ article { padding:24px 28px 18px }
 .headline,.charthead,.source { justify-content:space-between; gap:10px }
 .headline small { display:block; margin-top:5px }
 .metrics { display:grid; grid-template-columns:repeat(4,1fr); margin:25px 0 22px; padding-bottom:22px; border-bottom:1px solid var(--line) }
-.metrics b { display:block; font-size:clamp(20px,2.1vw,28px); font-weight:600; margin-top:4px; line-height:1.25 }
+.metrics b { display:block; overflow-wrap:anywhere; font-size:clamp(20px,2.1vw,28px); font-weight:600; margin-top:4px; line-height:1.25 }
 .metrics small { font-size:13px }
 .gain { color:#bb3538 }
 .loss { color:#06705b }
@@ -55,7 +55,7 @@ i { background:var(--pine); margin-right:6px }
 .tabs [aria-pressed=true] { border-color:var(--pine); color:var(--pine); font-weight:600 }
 dl { display:grid; grid-template-columns:max-content 1fr; gap:16px 24px; margin:20px 0 4px }
 dt { color:var(--muted) }
-dd { margin:0 }
+dd { margin:0; overflow-wrap:anywhere }
 .notice { margin:16px 0; text-align:center }
 .empty { padding:60px 14px; text-align:center; color:var(--muted) }
 
