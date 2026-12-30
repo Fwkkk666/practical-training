@@ -7,12 +7,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.servlet.error.ErrorController;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class ApiExceptionHandlers {
@@ -21,6 +23,9 @@ public class ApiExceptionHandlers {
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiReply<Void>> handle(Exception exception, HttpServletRequest request) {
         if (exception instanceof AccessDeniedException) return ApiError.FORBIDDEN.response(request);
+        if (exception instanceof HttpMessageNotReadableException || exception instanceof MethodArgumentTypeMismatchException) {
+            return ApiError.BAD_REQUEST.response(request);
+        }
         if (exception instanceof DataIntegrityViolationException) return ApiError.CONFLICT.response(request);
         if (exception instanceof ErrorResponse failure) {
             int status = failure.getStatusCode().value();

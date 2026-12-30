@@ -10,7 +10,9 @@ export const modules = [
   { name: 'market', path: '/market', title: '产品专区',
     description: '浏览已发布的组合产品及获准披露的详情。', grants: [permissions.market] },
   { name: 'orders', path: '/orders', title: '我的订购',
-    description: '进行模拟签约并查询本人的订购记录。', grants: [permissions.orders] },
+    description: '检查适当性并进行模拟签约。', grants: [permissions.orders] },
+  { name: 'orderRecords', path: '/orders/records', title: '我的签约记录',
+    description: '查看本人的模拟签约回执和已确认文件。', grants: [permissions.orders] },
 ] as const
 
 export function allows(user: CurrentUser | null, grants: readonly string[]) {
