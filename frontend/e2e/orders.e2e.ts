@@ -21,7 +21,7 @@ function check(id: string, result = 'MATCH', code = id) {
 async function setup(page: Page, query = '') {
   const token = (await (await page.request.get('/api/auth/csrf')).json()).data
   const login = await page.request.post('/api/auth/login', {
-    headers: { [token.headerName]: token.token }, data: { username: 'customer1', password: 'PortfolioDemo26!' },
+    headers: { [token.headerName]: token.token }, data: { username: 'customer1', password: 'admin' },
   })
   expect(login.ok()).toBeTruthy()
   const products = [product('A'), product('B')]

@@ -40,7 +40,7 @@ public class DemoAccounts implements ApplicationRunner {
             jdbc.update("""
                     INSERT INTO app_user (id, username, display_name, enabled, password_hash)
                     VALUES (?, ?, ?, TRUE, ?) ON DUPLICATE KEY UPDATE id = id
-                    """, id, account.username(), account.name(), encoder.encode("PortfolioDemo26!"));
+                    """, id, account.username(), account.name(), encoder.encode("admin"));
             jdbc.update("""
                     INSERT INTO app_user_role (user_id, role_code)
                     SELECT id, ? FROM app_user WHERE id = ?

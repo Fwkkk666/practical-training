@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "TEST_MYSQL_URL", matches = "jdbc:mysql:.*")
 @Transactional
 class ProductDraftMySqlTest {
-    private static final String PASSWORD = "PortfolioDemo26!";
+    private static final String PASSWORD = "admin";
 
     @DynamicPropertySource
     static void mysql(DynamicPropertyRegistry properties) {

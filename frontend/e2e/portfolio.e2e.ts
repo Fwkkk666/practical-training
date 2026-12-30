@@ -10,7 +10,7 @@ async function write(request: APIRequestContext, path: string, method: 'POST' | 
 async function signIn(page: Page, username = 'advisor1') {
   await page.goto('/login')
   await page.getByLabel('用户名').fill(username)
-  await page.getByLabel('密码', { exact: true }).fill('PortfolioDemo26!')
+  await page.getByLabel('密码', { exact: true }).fill('admin')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
 }
@@ -40,7 +40,7 @@ test('fund selection, exact cash, save/refresh, validation and stale-save recove
   page.on('pageerror', error => failures.push(error.message))
   await page.goto('/login')
   await page.getByLabel('用户名').fill('advisor1')
-  await page.getByLabel('密码', { exact: true }).fill('PortfolioDemo26!')
+  await page.getByLabel('密码', { exact: true }).fill('admin')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
 

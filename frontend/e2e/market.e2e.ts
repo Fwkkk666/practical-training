@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 async function login(page: Page, user: string) {
   await page.getByLabel('用户名').fill(user)
-  await page.getByLabel('密码', { exact: true }).fill('PortfolioDemo26!')
+  await page.getByLabel('密码', { exact: true }).fill('admin')
   await page.getByRole('button', { name: '登录', exact: true }).click()
 }
 

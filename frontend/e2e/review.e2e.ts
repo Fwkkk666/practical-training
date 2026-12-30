@@ -11,7 +11,7 @@ async function post(request: APIRequestContext, path: string, data?: unknown) {
 
 async function switchTo(page: Page, username: string, path: string) {
   await post(page.request, '/api/auth/logout')
-  await post(page.request, '/api/auth/login', { username, password: 'PortfolioDemo26!' })
+  await post(page.request, '/api/auth/login', { username, password: 'admin' })
   await page.goto(path)
 }
 
@@ -40,7 +40,7 @@ test('advisor revises a rejected snapshot, ops and committee approve the new ver
   async ({ page }, info) => {
     const failures: string[] = []
     page.on('pageerror', error => failures.push(error.message))
-    await post(page.request, '/api/auth/login', { username: 'advisor1', password: 'PortfolioDemo26!' })
+    await post(page.request, '/api/auth/login', { username: 'advisor1', password: 'admin' })
     const { id, code } = await post(page.request, '/api/products/import', { sourceType: 'STRATEGY', sourceCode: 'BALANCED' })
     const advisor = `/advisor/products?productId=${id}`
     const listing = `/api/market/listings/${id}`
@@ -121,7 +121,7 @@ test('advisor revises a rejected snapshot, ops and committee approve the new ver
 
 test('an outdated review cannot silently approve another stage', async ({ page }, info) => {
   test.skip(info.project.name !== '1440-no-preference', 'One real concurrent update')
-  await post(page.request, '/api/auth/login', { username: 'advisor1', password: 'PortfolioDemo26!' })
+  await post(page.request, '/api/auth/login', { username: 'advisor1', password: 'admin' })
   const { id, code } = await post(page.request, '/api/products/import', { sourceType: 'STRATEGY', sourceCode: 'INCOME' })
   await post(page.request, `/api/products/${id}/reviews`, { version: 1, materials })
   await openReview(page, 'ops1', code)

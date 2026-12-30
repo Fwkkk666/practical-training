@@ -16,7 +16,7 @@ async function openDraft(page: Page, code: string) {
 test('draft refresh, two-tab conflict, failed reload, manual retry and import', async ({ page, context }) => {
   await page.goto('/advisor/products')
   await page.getByLabel('用户名').fill('advisor1')
-  await page.getByLabel('密码', { exact: true }).fill('PortfolioDemo26!')
+  await page.getByLabel('密码', { exact: true }).fill('admin')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   const create = page.locator('.product-heading-actions').getByRole('button', { name: '新建草稿' })
   await create.click()
@@ -95,7 +95,7 @@ test('draft refresh, two-tab conflict, failed reload, manual retry and import', 
 test('a pending detail read does not block navigation', async ({ page, context }) => {
   await page.goto('/login')
   await page.getByLabel('用户名').fill('advisor1')
-  await page.getByLabel('密码', { exact: true }).fill('PortfolioDemo26!')
+  await page.getByLabel('密码', { exact: true }).fill('admin')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
   const csrf = (await (await context.request.get('/api/auth/csrf')).json()).data

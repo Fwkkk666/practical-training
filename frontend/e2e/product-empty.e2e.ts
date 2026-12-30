@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test('an empty advisor workspace has both actions and no horizontal overflow', async ({ page }) => {
   await page.goto('/advisor/products')
   await page.getByLabel('用户名').fill('advisor2')
-  await page.getByLabel('密码', { exact: true }).fill('PortfolioDemo26!')
+  await page.getByLabel('密码', { exact: true }).fill('admin')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: '产品草稿', exact: true })).toBeVisible()
   await expect(page.getByText('还没有产品草稿。')).toBeVisible()

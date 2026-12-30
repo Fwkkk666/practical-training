@@ -35,7 +35,7 @@
 | `customer1` | 已开通 | C3 | 有效 | 中期 | 货币市场、固定收益、权益 | 已完成 | 已完成 |
 | `customer2` | 未开通 | C5 | 有效 | 长期 | 全部 | 未完成 | 未完成 |
 
-口令与 #1 一致：`PortfolioDemo26!`。客户资料由 `MockCustomerProfileGateway` 提供，不写入业务表。
+口令与 #1 一致：`admin`。客户资料由 `MockCustomerProfileGateway` 提供，不写入业务表。
 
 产品没有本地模拟目录：必须先通过 #2 → #3 → #4 的流程完成审核、上架和发布，产品才会出现在
 `/api/orders/products` 中。入口也可以直接通过 URL 携带 #4 的产品 ID 和版本进入。

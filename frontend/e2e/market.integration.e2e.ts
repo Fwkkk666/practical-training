@@ -15,7 +15,7 @@ if (process.env.PW_MARKET_INTEGRATION === '1') {
     }
     const staff = await playwright.request.newContext({ baseURL })
     const login = (api: APIRequestContext, username: string) =>
-      write(api, '/api/auth/login', { username, password: 'PortfolioDemo26!' })
+      write(api, '/api/auth/login', { username, password: 'admin' })
     async function switchTo(user: string) {
       await write(staff, '/api/auth/logout', {})
       await login(staff, user)

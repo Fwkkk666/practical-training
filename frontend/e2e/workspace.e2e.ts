@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const password = 'PortfolioDemo26!'
+const password = 'admin'
 
 async function enterCredentials(page: Page, username: string) {
   await page.getByLabel('用户名').fill(username)

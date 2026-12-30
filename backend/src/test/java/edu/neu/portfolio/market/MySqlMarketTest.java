@@ -52,7 +52,7 @@ class MySqlMarketTest {
         var result = mvc.perform(post("/api/auth/login").session(session)
                         .header(token.get("headerName").asText(), token.get("token").asText())
                         .contentType("application/json")
-                        .content(json.writeValueAsString(java.util.Map.of("username", user, "password", "PortfolioDemo26!"))))
+                        .content(json.writeValueAsString(java.util.Map.of("username", user, "password", "admin"))))
                 .andExpect(status().isOk()).andReturn();
         return (MockHttpSession) result.getRequest().getSession(false);
     }

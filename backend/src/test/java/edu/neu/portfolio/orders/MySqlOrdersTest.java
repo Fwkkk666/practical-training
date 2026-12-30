@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "TEST_MYSQL_URL", matches = "jdbc:mysql:.*")
 @Import(MySqlOrdersTest.FakeProductsConfig.class)
 class MySqlOrdersTest {
-    private static final String PASSWORD = "PortfolioDemo26!";
+    private static final String PASSWORD = "admin";
     private static final int VERSION = 2;
 
     @Autowired MockMvc mvc;
