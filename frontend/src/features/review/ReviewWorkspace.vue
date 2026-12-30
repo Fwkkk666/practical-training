@@ -157,6 +157,15 @@ onMounted(refresh)
           <ReviewHistory :detail="detail" hide-current-snapshot />
         </template>
         <div v-else class="empty">
+          <svg viewBox="0 0 88 72" width="88" fill="none" aria-hidden="true">
+            <circle cx="44" cy="36" r="36" fill="#e7f3ef"/>
+            <g stroke="#246559" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+              <rect x="26" y="14" width="36" height="45" rx="5" fill="white"/>
+              <path d="M35 25h18m-18 8h12m-12 8h7"/>
+              <circle cx="57" cy="49" r="11" fill="#bfe7d7"/>
+              <path d="m65 57 9 9"/>
+            </g>
+          </svg>
           <h2>{{ error ? '暂时无法读取审核详情' : '审核详情' }}</h2>
           <p>{{ error ? '请刷新队列后重试。' : '选择一份申请，查看送审资料、目标配置与历次审核结论。' }}</p>
         </div>

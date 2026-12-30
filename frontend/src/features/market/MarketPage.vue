@@ -191,7 +191,7 @@ const terms = computed(() => product.value?.terms)
           <ReturnChart :points="result.points" :benchmark="terms.benchmark"/>
           <div class="source"><span>{{ info.source }}</span><span>{{ stats.asOf ? '估值日 ' + stats.asOf : '暂无估值' }}</span></div>
         </article>
-        <article class="panel lower">
+        <article class="panel lower fdr-reveal">
           <div class="tabs">
             <button v-for="(name, i) in tabs" :key="name" :aria-pressed="tab === i" @click="tab = i">{{ name }}</button>
           </div>

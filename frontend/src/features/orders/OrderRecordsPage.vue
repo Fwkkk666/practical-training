@@ -43,22 +43,25 @@ onMounted(refresh)
         <li v-for="record in orderedRecords" :key="record.id" class="record-card"
           :class="{ highlighted: record === target }">
           <div class="record-head">
-            <strong>{{ record.productName }}</strong>
+            <strong>{{ record.productName }} <small>v{{ record.version }}</small></strong>
             <span class="record-status">{{ statusLabel(record.status) }}</span>
           </div>
-          <p class="record-meta">
-            {{ record.productId }} · v{{ record.version }} · {{ formatTime(record.createdAt) }}
-          </p>
-          <p class="record-meta">
-            适当性结果：{{ suitabilityLabel(record.suitabilityResult) }} · 回执：{{ record.receiptCode }}
-          </p>
-          <p class="record-meta">{{ record.receiptMessage }}</p>
-          <p v-if="record.confirmations.length" class="record-meta">
-            已确认：
-            <span v-for="(document, index) in record.confirmations" :key="document.code">
-              {{ index ? '、' : '' }}{{ document.title }}
-            </span>
-          </p>
+          <dl class="receipt-facts">
+            <div><dt>签约时间</dt><dd>{{ formatTime(record.createdAt) }}</dd></div>
+            <div><dt>适当性结果</dt><dd>{{ suitabilityLabel(record.suitabilityResult) }}</dd></div>
+            <div><dt>回执编号</dt><dd>{{ record.receiptCode }}</dd></div>
+          </dl>
+          <details>
+            <summary>回执详情与确认文件</summary>
+            <p class="record-meta">产品 ID　{{ record.productId }}</p>
+            <p class="record-meta">{{ record.receiptMessage }}</p>
+            <p v-if="record.confirmations.length" class="record-meta">
+              已确认
+              <span v-for="(document, index) in record.confirmations" :key="document.code">
+                {{ index ? '、' : '' }}《{{ document.title }}》
+              </span>
+            </p>
+          </details>
         </li>
       </ul>
     </div>
@@ -76,4 +79,14 @@ h1 { margin: 0; font-size: clamp(1.75rem, 3vw, 2.65rem); }
 .record-head { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .record-status { font-size: .8rem; color: #136a3f; background: #dff3e8; border-radius: 999px; padding: .1rem .5rem; align-self: start; }
 .record-meta { margin: .35rem 0 0; font-size: .85rem; }
+small { margin-left: .35rem; color: var(--muted); font-weight: 400; }
+.receipt-facts { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .65rem; }
+dt { color: var(--muted); font-size: .82rem; }
+dd { margin: .35rem 0 0; font-weight: 600; font-size: .94rem; }
+summary { cursor: pointer; color: var(--pine); font-size: .9rem; }
+@media (max-width: 1060px) {
+  .receipt-facts { grid-template-columns: 1fr; }
+  .receipt-facts div { display: grid; grid-template-columns: 5rem 1fr; align-items: baseline; }
+  dd { margin: 0; }
+}
 </style>

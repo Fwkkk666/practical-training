@@ -265,6 +265,10 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.prevent
             </div>
             <div v-else class="allocation-placeholder"><h3>从左侧添加基金</h3><p>每只基金设置目标比例，剩余部分自动计入现金。</p></div>
             <div class="allocation-totals" aria-live="polite">
+              <div v-if="local?.totalWeight != null && Number(local.totalWeight) <= 100 && Number(local.totalWeight) >= 0"
+                class="allocation-meter" aria-hidden="true">
+                <i :style="{ width: local.totalWeight + '%' }"></i>
+              </div>
               <div><span>基金合计</span><strong>{{ local?.totalWeight ?? '—' }}<small v-if="local?.totalWeight !== null">%</small></strong></div>
               <div :class="{ 'negative-cash': local?.cashWeight?.startsWith('-') }"><span>剩余现金</span><strong data-testid="cash-weight">{{ local?.cashWeight ?? '—' }}<small v-if="local?.cashWeight !== null">%</small></strong></div>
             </div>

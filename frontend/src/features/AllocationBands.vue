@@ -1,29 +1,37 @@
 <template>
-  <svg class="allocation-bands" viewBox="0 0 800 600" preserveAspectRatio="none" fill="none" aria-hidden="true">
+  <svg class="allocation-bands" viewBox="0 0 800 600" fill="none" aria-hidden="true">
     <defs>
+      <radialGradient id="sunlight">
+        <stop stop-color="#ffdc94" stop-opacity=".46"/>
+        <stop offset="1" stop-color="#f9d18a" stop-opacity="0"/>
+      </radialGradient>
       <linearGradient id="disc" x2="0" y2="1">
-        <stop stop-color="#fff3c9"/><stop offset="1" stop-color="#eada99" stop-opacity=".05"/>
+        <stop stop-color="#fff7da"/><stop offset="1" stop-color="#ffcd80"/>
       </linearGradient>
-      <linearGradient id="tide" x2="1" y2=".3">
-        <stop stop-color="#a1f7d5"/><stop offset=".45" stop-color="#55bfa7"/><stop offset="1" stop-color="#ffe9ac"/>
+      <linearGradient id="tide">
+        <stop stop-color="#4aaea1"/><stop offset=".65" stop-color="#ffe2a2"/><stop offset="1" stop-color="#80debf"/>
       </linearGradient>
     </defs>
-    <circle cx="542" cy="205" r="89" fill="url(#disc)" opacity=".94"/>
-    <g stroke="#dbffea" opacity=".16">
-      <circle v-for="i in 3" :key="i" cx="542" cy="205" :r="106+i*i*11"/>
-      <path d="M542 0V380M0 205H800" stroke-dasharray="2 8"/>
+    <circle cx="550" cy="222" r="240" fill="url(#sunlight)"/>
+    <g stroke="#edffe9" opacity=".24">
+      <circle v-for="r in [107, 151, 224]" :key="r" cx="550" cy="222" :r="r" stroke-dasharray="1 5"/>
+      <path d="M550 0V400 M0 222H800" stroke-dasharray="2 9"/>
     </g>
-    <g class="band base" stroke="#8ee9cb" stroke-width=".85" stroke-opacity=".48">
-      <path v-for="i in 44" :key="i"
-        :d="`M-10 ${230+i*4} C245 ${-70+i*9} 310 ${470-i*3} 810 ${130+i*5}`"/>
+    <circle cx="550" cy="222" r="74" fill="url(#disc)"/>
+    <g class="band base">
+      <path fill="#307b72" d="M0 255Q132 144 302 267T580 250Q706 151 800 180V600H0Z"/>
+      <path v-for="i in 40" :key="i" stroke="url(#tide)" stroke-opacity=".7"
+        :d="`M0 ${255+i*4}Q132 ${144+i*6} 302 ${267+i*2}T580 ${250+i*3}Q706 ${151+i*6} 800 ${180+i*4}`"/>
     </g>
-    <g class="band middle" stroke="url(#tide)" stroke-width="1.25">
-      <path v-for="i in 54" :key="i"
-        :d="`M-10 ${290+i*5} C270 ${540-i*5} 500 ${54+i*7} 810 ${206+i*2}`"/>
+    <g class="band middle">
+      <path fill="#115956" d="M0 392C205 500 264 196 516 293S723 352 800 303V600H0Z"/>
+      <path v-for="i in 42" :key="i" stroke="#82ead3" stroke-opacity=".55"
+        :d="`M0 ${392+i*3}C205 ${500-i} 264 ${196+i*6} 516 ${293+i*5}S723 ${352+i*2} 800 ${303+i*3}`"/>
     </g>
-    <g class="band top" stroke="#59d5b9" stroke-opacity=".55">
-      <path v-for="i in 48" :key="i"
-        :d="`M-10 ${450+i*5} C220 ${230+i*4} 600 ${685-i*4} 810 ${324+i*6}`"/>
+    <g class="band top">
+      <path fill="#0b343b" d="M0 336C260 265 308 580 602 426Q734 360 800 395V600H0Z"/>
+      <path v-for="i in 44" :key="i" stroke="url(#tide)" stroke-opacity=".48"
+        :d="`M0 ${336+i*5}C260 ${265+i*8} 308 ${580+i*2} 602 ${426+i*3}Q734 ${360+i*3} 800 ${395+i*6}`"/>
     </g>
   </svg>
 </template>

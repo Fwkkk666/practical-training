@@ -236,7 +236,7 @@ onMounted(async () => {
 
       <section class="panel check-panel" aria-labelledby="check-heading">
         <h2 id="check-heading">适当性检查与模拟签约</h2>
-        <p v-if="!selected" class="empty">请从左侧选择一个产品开始检查。</p>
+        <p v-if="!selected" class="empty">选择一个已上架产品，查看适当性检查结果。</p>
         <template v-else>
           <div class="selected-summary">
             <strong>{{ selectedProduct?.name || selected.productId }}</strong>

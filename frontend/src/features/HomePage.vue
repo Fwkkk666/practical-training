@@ -22,7 +22,9 @@ const entries = computed(() => visibleModules(session.user))
         <RouterLink :to="item.path">
           <ModuleIcon :name="item.name" />
           <span><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
-          <span aria-hidden="true" class="module-arrow">→</span>
+          <svg aria-hidden="true" class="module-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M5 19 19 5M6 5h13v13"/>
+          </svg>
         </RouterLink>
       </li>
     </ul>
