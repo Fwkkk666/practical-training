@@ -5,6 +5,7 @@ const paths: Record<string, string> = {
   portfolio: 'M10 3a9 9 0 1 0 11 11H10z M14 2v8h8a9 9 0 0 0-8-8z',
   review: 'M8 4H4v18h16V4h-4 M8 2h8v5H8z M8 14l3 3 5-6',
   market: 'M3 9l2-6h14l2 6M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v9h14v-9M10 21v-5h4v5',
+  orderRecords: 'M3 12a9 9 0 1 1 3 6.7M3 5v7h6M12 7v5l3 2',
   orders: 'M5 3h14v18l-4-2-3 2-3-2-4 2z M9 8h6M9 13h6',
 }
 defineProps<{ name: string }>()

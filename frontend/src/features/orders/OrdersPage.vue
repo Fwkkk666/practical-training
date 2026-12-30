@@ -10,7 +10,6 @@ import {
   newIdempotencyKey,
   readyToSubmit,
   signature,
-  statusLabel,
   suitabilityLabel,
 } from './model'
 import type { ProductSummary, SignOrder, SuitabilityCheck } from './model'
@@ -38,10 +37,14 @@ const selectedProduct = computed(() =>
     && product.productId === selected.value.productId
     && product.version === selected.value.version) ?? null)
 const missing = computed(() => missingConfirmations(check.value, confirmed.value))
-const alreadySigned = computed(() =>
-  selected.value
-    ? hasSignedRecord(records.value, selected.value.productId, selected.value.version)
-    : false)
+const signedRecord = computed(() => success.value ?? records.value.find(record =>
+  record.productId === selected.value?.productId && record.version === selected.value.version))
+
+function openAgreement(code: string) {
+  const dialog = document.getElementById('agreement-' + code)
+  if (dialog instanceof HTMLDialogElement) dialog.showModal()
+}
+
 function matchesSelection(result: SuitabilityCheck) {
   const current = selectedProduct.value
   return current?.productId === result.productId && current.version === result.version
@@ -49,7 +52,7 @@ function matchesSelection(result: SuitabilityCheck) {
 
 const canSubmit = computed(() =>
   !loading.value && !!check.value && matchesSelection(check.value) &&
-  !checking.value && !submitting.value && !alreadySigned.value && !success.value
+  !checking.value && !submitting.value && !signedRecord.value
   && readyToSubmit(check.value, confirmed.value))
 
 function errorText(error: unknown): string {
@@ -189,7 +192,7 @@ onMounted(async () => {
     <header class="orders-head">
       <div>
         <h1>我的订购</h1>
-        <p>查看客户适当性检查结果，完成本地模拟签约，并查询本人的订购记录。</p>
+        <p>查看客户适当性检查结果，完成本地模拟签约。</p>
       </div>
       <button class="quiet-button" type="button" :disabled="loading || submitting" @click="refreshAll">
         {{ loading ? '加载中…' : '刷新' }}
@@ -278,7 +281,7 @@ onMounted(async () => {
             </dl>
 
             <div v-if="check.differences.length" class="reason-box warning">
-              <strong>适当性差异（需签署对应确认书）</strong>
+              <strong>适当性差异{{ signedRecord ? '' : '（需签署对应确认书）' }}</strong>
               <ul>
                 <li v-for="reason in check.differences" :key="reason">{{ reason }}</li>
               </ul>
@@ -289,12 +292,12 @@ onMounted(async () => {
                 <li v-for="reason in check.blockingReasons" :key="reason">{{ reason }}</li>
               </ul>
             </div>
-            <p v-if="alreadySigned" class="signed-note">
-              该产品当前版本已有签约记录，无需重复提交。
+            <p v-if="signedRecord && !success" class="signed-note">
+              该产品当前版本已签约，无需重复提交。
             </p>
 
             <form
-              v-if="check.requiredConfirmations.length"
+              v-if="!signedRecord && check.requiredConfirmations.length"
               class="confirmation-form"
               @submit.prevent="submit"
             >
@@ -305,16 +308,29 @@ onMounted(async () => {
               >
                 <legend>{{ document.title }}</legend>
                 <p class="agreement">{{ document.content }}</p>
-                <label :for="'confirm-' + document.code">
+                <div class="consent">
                   <input
                     :id="'confirm-' + document.code"
+                    :aria-label="'我已阅读并同意《' + document.title + '》'"
                     v-model="confirmed"
-                    :disabled="submitting || alreadySigned || !!success"
+                    :disabled="submitting"
                     type="checkbox"
                     :value="document.code"
                   />
-                  我已阅读并同意《{{ document.title }}》
-                </label>
+                  <span>
+                    <label :for="'confirm-' + document.code">我已阅读并同意</label><a
+                      :href="'#agreement-' + document.code"
+                      aria-haspopup="dialog"
+                      @click.prevent="openAgreement(document.code)"
+                    >《{{ document.title }}》</a>
+                  </span>
+                </div>
+                <dialog :id="'agreement-' + document.code" :aria-label="document.title">
+                  <h3>{{ document.title }}</h3>
+                  <p>{{ document.content }}</p>
+                  <button type="button" class="quiet-button"
+                    @click="($event.currentTarget as HTMLElement).closest('dialog')?.close()">关闭</button>
+                </dialog>
               </fieldset>
               <p v-if="missing.length && check.eligible" class="hint">
                 请先勾选并确认全部必读文件。
@@ -328,39 +344,14 @@ onMounted(async () => {
             <div v-if="success" class="success-box" role="status">
               <strong>模拟签约已受理</strong>
               <p>回执编号：{{ success.receiptCode }} · {{ success.receiptMessage }}</p>
-              <p>提交时间：{{ formatTime(success.createdAt) }}。记录已保存到下方“我的签约记录”。</p>
+              <p>提交时间：{{ formatTime(success.createdAt) }}</p>
             </div>
+            <RouterLink v-if="signedRecord" class="quiet-button record-link"
+              :to="{ name: 'orderRecords', query: { id: signedRecord.id } }">查看签约记录</RouterLink>
           </template>
         </template>
       </section>
     </div>
-
-    <section class="panel records-panel" aria-labelledby="records-heading">
-      <h2 id="records-heading">我的签约记录</h2>
-      <p v-if="loading" class="empty">正在加载记录…</p>
-      <p v-else-if="!records.length" class="empty">暂无签约记录。</p>
-      <ul v-else class="record-list">
-        <li v-for="record in records" :key="record.id" class="record-card">
-          <div class="record-head">
-            <strong>{{ record.productName }}</strong>
-            <span class="record-status">{{ statusLabel(record.status) }}</span>
-          </div>
-          <p class="record-meta">
-            {{ record.productId }} · v{{ record.version }} · {{ formatTime(record.createdAt) }}
-          </p>
-          <p class="record-meta">
-            适当性结果：{{ suitabilityLabel(record.suitabilityResult) }} · 回执：{{ record.receiptCode }}
-          </p>
-          <p class="record-meta">{{ record.receiptMessage }}</p>
-          <p v-if="record.confirmations.length" class="record-meta">
-            已确认：
-            <span v-for="(document, index) in record.confirmations" :key="document.code">
-              {{ index ? '、' : '' }}{{ document.title }}
-            </span>
-          </p>
-        </li>
-      </ul>
-    </section>
   </section>
 </template>
 
@@ -372,7 +363,7 @@ onMounted(async () => {
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; min-width: 0; }
 .panel h2 { font-size: 1.15rem; margin: 0 0 1rem; }
 .orders-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.4fr); gap: 1.25rem; align-items: start; }
-.product-list, .record-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
+.product-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
 .product-card {
   width: 100%; text-align: left; display: grid; gap: .35rem; cursor: pointer;
   border: 1px solid var(--line); border-radius: .75rem; padding: .9rem;
@@ -408,7 +399,13 @@ onMounted(async () => {
 .confirmation-doc { border: 1px solid var(--line); border-radius: .75rem; margin: 0; padding: .9rem; min-width: 0; }
 .confirmation-doc legend { font-weight: 700; padding: 0 .3rem; }
 .agreement { background: #f7faf9; border: 1px dashed var(--line); border-radius: .5rem; padding: .7rem; font-size: .85rem; margin: .2rem 0 .6rem; max-height: 10rem; overflow: auto; }
-.confirmation-doc label { display: flex; gap: .5rem; align-items: flex-start; cursor: pointer; font-size: .9rem; }
+.record-link { display: flex; justify-content: center; margin-top: .8rem; text-decoration: none; color: var(--pine); }
+.consent label { cursor: pointer; }
+.consent a { color: var(--pine); text-decoration: underline; text-underline-offset: .2em; }
+dialog { width: min(32rem, 90vw); max-height: 80vh; border: 1px solid var(--line); border-radius: 1rem; padding: 1.4rem; color: var(--ink); }
+dialog::backdrop { background: rgb(15 40 45 / 45%); }
+dialog p { white-space: pre-wrap; line-height: 1.8; }
+.consent { display: flex; gap: .5rem; align-items: flex-start; font-size: .9rem; }
 .confirmation-doc input { margin-top: .25rem; }
 .hint { margin: 0; color: var(--muted); font-size: .85rem; }
 .signed-note { background: #eef7f4; border-left: 3px solid var(--pine); padding: .6rem .8rem; border-radius: .35rem; margin: 0 0 .9rem; }
@@ -416,10 +413,6 @@ onMounted(async () => {
 .success-box p { margin: .35rem 0 0; color: var(--ink); }
 .order-error { color: #99372e; font-size: .9rem; }
 .empty { color: var(--muted); }
-.record-card { border: 1px solid var(--line); border-radius: .75rem; padding: .85rem; background: #fbfdfc; }
-.record-head { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-.record-status { font-size: .8rem; color: #136a3f; background: #dff3e8; border-radius: 999px; padding: .1rem .5rem; align-self: start; }
-.record-meta { margin: .35rem 0 0; font-size: .85rem; }
 @media (max-width: 900px) {
   .orders-layout { grid-template-columns: 1fr; }
 }

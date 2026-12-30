@@ -8,7 +8,7 @@ describe('module navigation', () => {
       id: 'test-customer', username: 'test-customer', displayName: '测试客户',
       roles: ['CUSTOMER'], permissions: [permissions.market, permissions.orders],
     }
-    expect(visibleModules(fixture).map(item => item.name)).toEqual(['market', 'orders'])
+    expect(visibleModules(fixture).map(item => item.name)).toEqual(['market', 'orders', 'orderRecords'])
     expect(visibleModules(null)).toEqual([])
   })
 })

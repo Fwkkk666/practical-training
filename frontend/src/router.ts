@@ -10,6 +10,7 @@ import ProductWorkspace from './features/product/ProductWorkspace.vue'
 import PortfolioWorkspace from './features/portfolio/PortfolioWorkspace.vue'
 import ReviewWorkspace from './features/review/ReviewWorkspace.vue'
 import StatusPage from './features/StatusPage.vue'
+import OrderRecordsPage from './features/orders/OrderRecordsPage.vue'
 import OrdersPage from './features/orders/OrdersPage.vue'
 
 declare module 'vue-router' {
@@ -22,6 +23,7 @@ declare module 'vue-router' {
 export function createAppRouter(pinia: Pinia) {
   const pages: Partial<Record<typeof modules[number]['name'], Component>> = {
     products: ProductWorkspace, portfolio: PortfolioWorkspace, review: ReviewWorkspace,
+    orderRecords: OrderRecordsPage,
     orders: OrdersPage,
   }
   const router = createRouter({
