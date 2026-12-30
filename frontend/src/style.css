@@ -68,6 +68,7 @@ button, input { font: inherit; }
 .field input:focus-visible { outline:3px solid #12564e1c; outline-offset:0; }
 .field input::placeholder { color:#788c8a; font-size:.92rem; }
 .eye { position:absolute; inset:0 0 0 auto; width:3rem; color:inherit; border:0; background:transparent; cursor:pointer; display:grid; place-content:center; }
+.login-form #password::-ms-reveal { display: none; }
 .eye:hover { color:var(--pine); }
 .entry-subtitle { color:#607973; font-size:.95rem; }
 .checking-cached-session .workspace-shell { visibility: hidden; }
